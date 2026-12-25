@@ -1,0 +1,4278 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>数学シューティング試作</title>
+    <style>
+      * { box-sizing: border-box; }
+      :root {
+        --bg: #070b1d;
+        --panel: #111a38;
+        --panel2: #18244d;
+        --ink: #f2f6ff;
+        --muted: #a9b8dd;
+        --cyan: #39e6ff;
+        --pink: #ff5d8f;
+        --yellow: #ffd84d;
+        --green: #52ffa8;
+        --red: #ff5d5d;
+        --line: rgba(120, 160, 255, .28);
+      }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        background:
+          radial-gradient(900px 500px at 85% -10%, rgba(64, 90, 255, .28), transparent 60%),
+          radial-gradient(700px 500px at -10% 110%, rgba(255, 61, 140, .16), transparent 60%),
+          var(--bg);
+        color: var(--ink);
+        font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Yu Gothic", "Noto Sans JP", sans-serif;
+        overflow: hidden;
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+      }
+      button { font: inherit; cursor: pointer; min-height: 2.25rem; }
+      button:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+      [hidden] { display: none !important; }
+
+      #app {
+        height: 100dvh;
+        max-width: 620px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        padding: 8px 10px 10px;
+        gap: 8px;
+      }
+
+      /* ---------- HUD ---------- */
+      #hud {
+        display: flex;
+        align-items: stretch;
+        gap: 8px;
+      }
+      .hud-box {
+        background: rgba(17, 26, 56, .88);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 5px 12px 7px;
+        min-width: 0;
+      }
+      .hud-label { font-size: 11px; letter-spacing: .12em; color: var(--muted); font-weight: 700; white-space: nowrap; }
+      .hud-value { font-size: 22px; font-weight: 900; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      #scoreBox { flex: 1.2; }
+      #comboBox { flex: 1; text-align: center; }
+      #comboValue { color: var(--yellow); }
+      #lifeBox { text-align: center; }
+      #lifeValue { color: var(--pink); letter-spacing: 2px; font-size: 20px; }
+      #lifeValue .lost { color: #3a4670; }
+      .hud-btn {
+        background: rgba(17, 26, 56, .88);
+        color: var(--ink);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 4px 12px;
+        font-size: 14px;
+        font-weight: 800;
+        white-space: nowrap;
+      }
+      .hud-btn:active { transform: translateY(1px); }
+
+      #progressWrap {
+        display: flex; align-items: center; gap: 10px;
+        font-size: 14px; font-weight: 800; color: var(--muted);
+      }
+      #progressBar {
+        flex: 1; height: 12px; border-radius: 99px;
+        background: rgba(255,255,255,.08);
+        border: 1px solid var(--line);
+        overflow: hidden;
+      }
+      #progressFill {
+        height: 100%; width: 0%;
+        background: linear-gradient(90deg, var(--cyan), var(--green));
+        border-radius: 99px;
+        transition: width .45s ease;
+      }
+      #progressText { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+      /* ストック表示（スロー / ヒント / シールド） */
+      #stockWrap { display: flex; gap: 8px; }
+      .stock-chip {
+        flex: 1;
+        text-align: center;
+        background: rgba(17, 26, 56, .88);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 5px 6px 6px;
+        font-size: 14px; font-weight: 800; color: var(--muted);
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .stock-chip b { color: var(--ink); font-size: 16px; }
+      .stock-chip.ready { border-color: rgba(57, 230, 255, .65); color: #c9f6ff; }
+      .stock-chip.ready b { color: var(--cyan); }
+      .stock-chip.active { border-color: var(--yellow); color: #ffe97a; }
+      .stock-chip.active b { color: var(--yellow); }
+      @keyframes slowPulse { from { opacity: .48; } to { opacity: .68; } }
+      @media (prefers-reduced-motion: reduce) {
+        #slowBtn.ready { animation: none; }
+      }
+
+      /* ---------- 問題バー ---------- */
+      #problemBar {
+        position: relative;
+        text-align: center;
+        background: linear-gradient(180deg, rgba(30, 44, 92, .95), rgba(17, 26, 56, .95));
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: 8px 14px 10px;
+      }
+      #qLabel {
+        font-size: 13px; font-weight: 800; letter-spacing: .14em; color: var(--cyan);
+      }
+      #problemText {
+        font-size: clamp(34px, 8.5vw, 48px);
+        font-weight: 900;
+        line-height: 1.2;
+        letter-spacing: .02em;
+        font-variant-numeric: tabular-nums;
+      }
+      #problemText .qmark { color: var(--yellow); }
+      #revengeBadge {
+        display: inline-block;
+        margin-left: 8px;
+        vertical-align: middle;
+        background: var(--red);
+        color: #fff;
+        font-size: 13px; font-weight: 900;
+        padding: 3px 10px;
+        border-radius: 99px;
+        animation: pulse 0.7s ease-in-out infinite alternate;
+      }
+      #hardBadge {
+        display: inline-block;
+        margin-right: 8px;
+        vertical-align: middle;
+        background: var(--red);
+        color: #fff;
+        font-size: 13px; font-weight: 900; letter-spacing: .08em;
+        padding: 3px 10px;
+        border-radius: 99px;
+      }
+      body.hard-mode #stage {
+        border-color: rgba(255, 93, 93, .65);
+        background: linear-gradient(180deg, #1d0a24 0%, #2a0f2e 55%, #33123a 100%);
+        box-shadow: 0 18px 50px rgba(0,0,0,.45), inset 0 0 80px rgba(180,30,60,.28);
+      }
+      @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.09); } }
+      @media (prefers-reduced-motion: reduce) {
+        #revengeBadge { animation: none; }
+        #progressFill { transition: none; }
+      }
+
+      /* ---------- ステージ ---------- */
+      #stage {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+        border-radius: 20px;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        background: linear-gradient(180deg, #0a1130 0%, #0d1740 55%, #131b47 100%);
+        box-shadow: 0 18px 50px rgba(0,0,0,.45), inset 0 0 80px rgba(30,60,180,.25);
+      }
+      #game {
+        position: absolute; inset: 0;
+        width: 100%; height: 100%;
+        display: block;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #toast {
+        position: absolute;
+        top: 54px; left: 50%;
+        transform: translateX(-50%);
+        max-width: 92%;
+        text-align: center;
+        font-size: clamp(19px, 5vw, 27px);
+        font-weight: 900;
+        line-height: 1.3;
+        text-shadow: 0 2px 0 rgba(0,0,0,.55), 0 0 18px rgba(0,0,0,.6);
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity .18s ease;
+        z-index: 5;
+      }
+      #toast.show { opacity: 1; }
+      #thinkingBanner {
+        position: absolute;
+        top: 44%; left: 50%;
+        transform: translate(-50%, -50%);
+        max-width: 94%;
+        text-align: center;
+        white-space: nowrap;
+        font-size: clamp(15px, 4.6vw, 23px);
+        font-weight: 900;
+        color: #c9f6ff;
+        background: rgba(4, 34, 46, .85);
+        border: 2px solid rgba(57, 230, 255, .65);
+        border-radius: 99px;
+        padding: 10px 18px;
+        pointer-events: none;
+        z-index: 5;
+        text-shadow: 0 2px 0 rgba(0,0,0,.4);
+      }
+      #toast.good { color: var(--green); }
+      #toast.bad { color: var(--red); }
+      #toast.info { color: var(--yellow); }
+
+      #controlsHint {
+        position: absolute;
+        left: 12px;
+        bottom: calc(104px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        font-size: 12.5px; font-weight: 700; color: rgba(220,232,255,.75);
+        background: rgba(7,11,29,.55);
+        border: 1px solid rgba(120,160,255,.25);
+        border-radius: 10px;
+        padding: 6px 10px;
+        pointer-events: none;
+        z-index: 4;
+        line-height: 1.5;
+      }
+      #fireBtn {
+        position: absolute;
+        right: 16px;
+        bottom: calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        width: 96px; height: 96px;
+        border-radius: 50%;
+        border: 3px solid rgba(255,255,255,.75);
+        background: radial-gradient(circle at 35% 30%, #ff9dbd, var(--pink) 55%, #d81b60);
+        color: #fff;
+        font-size: 23px; font-weight: 900;
+        letter-spacing: .08em;
+        text-shadow: 0 2px 4px rgba(0,0,0,.4);
+        box-shadow: 0 10px 28px rgba(255, 61, 140, .45), inset 0 -8px 16px rgba(0,0,0,.25);
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        white-space: pre-line;
+        line-height: 1.2;
+        z-index: 6;
+      }
+      #slowBtn {
+        position: absolute;
+        left: 16px;
+        bottom: calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        width: 78px; height: 78px;
+        border-radius: 50%;
+        border: 3px solid rgba(255,255,255,.4);
+        background: radial-gradient(circle at 35% 30%, #4a5578, #2c3760 60%, #1c2447);
+        color: rgba(220,232,255,.75);
+        font-size: 15px; font-weight: 900;
+        line-height: 1.2;
+        white-space: pre-line;
+        text-shadow: 0 2px 4px rgba(0,0,0,.4);
+        box-shadow: 0 8px 22px rgba(0,0,0,.4);
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        z-index: 6;
+      }
+      #slowBtn.ready {
+        border-color: #fff3b0;
+        background: radial-gradient(circle at 35% 30%, #8ff3ff, var(--cyan) 55%, #0e7ea6);
+        color: #04222e;
+        box-shadow: 0 0 0 4px rgba(57,230,255,.35), 0 10px 28px rgba(57, 230, 255, .55);
+        animation: slowPulse .55s ease-in-out infinite alternate;
+      }
+      #slowBtn.active {
+        border-color: #fff;
+        background: radial-gradient(circle at 35% 30%, #ffe97a, var(--yellow) 55%, #ffb300);
+        color: #241a00;
+      }
+      #slowBtn:active { transform: scale(.93); }
+      #hintBtn {
+        position: absolute;
+        left: calc(16px + 78px + 12px);
+        bottom: calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        width: 68px; height: 68px;
+        border-radius: 50%;
+        border: 3px solid rgba(255,255,255,.4);
+        background: radial-gradient(circle at 35% 30%, #4a5578, #2c3760 60%, #1c2447);
+        color: rgba(220,232,255,.75);
+        font-size: 14px; font-weight: 900;
+        line-height: 1.2;
+        white-space: pre-line;
+        text-shadow: 0 2px 4px rgba(0,0,0,.4);
+        box-shadow: 0 8px 22px rgba(0,0,0,.4);
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        z-index: 6;
+      }
+      #hintBtn.ready {
+        border-color: #fff3b0;
+        background: radial-gradient(circle at 35% 30%, #ffe97a, var(--yellow) 55%, #ffb300);
+        color: #241a00;
+        box-shadow: 0 0 0 4px rgba(255,216,77,.3), 0 10px 28px rgba(255, 184, 0, .45);
+      }
+      #hintBtn:active { transform: scale(.93); }
+      @media (max-width: 520px) {
+        #hintBtn { left: calc(16px + 72px + 10px); width: 64px; height: 64px; font-size: 13px; }
+      }
+      #fireBtn:active, #fireBtn.firing { transform: scale(.93); }
+      #fireBtn.start-label { font-size: 17px; letter-spacing: 0; }
+      #fireBtn.jammed {
+        background: radial-gradient(circle at 35% 30%, #8b96b8, #4a5578 60%, #323c5c);
+        box-shadow: 0 6px 18px rgba(0,0,0,.4);
+        font-size: 15px;
+      }
+      /* プレイ画面のボタンは半透過にし、自機や敵を隠さない。
+         操作可能になってから約5秒でフェードアウトし、タッチ／クリック／
+         マウス移動で再表示される（JSで .controls-faded を付け外し）。
+         考え中フェーズとホーム・説明・結果画面では消えない。
+         一方、操作方法ガイドの文字（#controlsHint）は開始から約5秒で消えた後は
+         タッチ等でも再表示しない（JSで .guide-faded を付け、次回開始まで保持） */
+      body.play-ui #fireBtn, body.play-ui #slowBtn, body.play-ui #hintBtn,
+      body.play-ui .hud-btn, body.play-ui #controlsHint {
+        opacity: .62;
+        transition: opacity .55s ease;
+      }
+      body.play-ui.controls-faded #fireBtn, body.play-ui.controls-faded #slowBtn,
+      body.play-ui.controls-faded #hintBtn, body.play-ui.controls-faded .hud-btn {
+        opacity: 0;
+        pointer-events: none;
+      }
+      body.play-ui.guide-faded #controlsHint { opacity: 0; }
+      body.play-ui.controls-faded #slowBtn.ready { animation: none; }
+      @media (prefers-reduced-motion: reduce) {
+        body.play-ui #fireBtn, body.play-ui #slowBtn, body.play-ui #hintBtn,
+        body.play-ui .hud-btn, body.play-ui #controlsHint { transition: none; }
+      }
+
+      /* ---------- オーバーレイ ---------- */
+      .overlay {
+        position: fixed; inset: 0;
+        z-index: 20;
+        display: flex; align-items: center; justify-content: center;
+        padding: 14px 14px calc(14px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        background: rgba(4, 7, 20, .78);
+        backdrop-filter: blur(4px);
+      }
+      .panel {
+        width: 100%; max-width: 640px;
+        max-height: calc(100dvh - 28px - max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        overflow-y: auto;
+        background: linear-gradient(180deg, var(--panel2), var(--panel));
+        border: 1px solid var(--line);
+        border-radius: 24px;
+        padding: 22px 22px 24px;
+        box-shadow: 0 24px 70px rgba(0,0,0,.6);
+      }
+      .theme-tag {
+        display: inline-block;
+        font-size: 13px; font-weight: 900; letter-spacing: .14em;
+        color: #06202b; background: var(--cyan);
+        padding: 4px 12px; border-radius: 99px;
+      }
+      .panel h1 {
+        margin: 12px 0 6px;
+        font-size: clamp(30px, 7vw, 42px);
+        line-height: 1.25; font-weight: 900;
+      }
+      .panel h2 { margin: 0 0 8px; font-size: clamp(26px, 6vw, 36px); font-weight: 900; line-height: 1.3; }
+      .lead { margin: 0 0 14px; font-size: 17px; line-height: 1.65; color: #dbe6ff; }
+      .points { margin: 0 0 14px; padding: 0; list-style: none; display: grid; gap: 9px; }
+      .points li {
+        display: flex; gap: 11px; align-items: flex-start;
+        font-size: 17.5px; font-weight: 700; line-height: 1.55;
+        background: rgba(255,255,255,.05);
+        border: 1px solid rgba(120,160,255,.18);
+        border-radius: 14px;
+        padding: 10px 14px;
+      }
+      .points .num {
+        flex: none;
+        width: 28px; height: 28px; margin-top: 1px;
+        border-radius: 50%;
+        background: var(--yellow); color: #3a2b00;
+        font-weight: 900; font-size: 16px;
+        display: grid; place-items: center;
+      }
+      .points b { color: var(--yellow); }
+      .numberline-box {
+        background: rgba(7, 12, 32, .65);
+        border: 1px solid rgba(120,160,255,.22);
+        border-radius: 16px;
+        padding: 12px 10px 6px;
+        margin-bottom: 14px;
+      }
+      .numberline-box svg { width: 100%; height: auto; display: block; }
+      .example-line {
+        text-align: center;
+        font-size: clamp(20px, 5.4vw, 27px);
+        font-weight: 900;
+        margin: 4px 0 10px;
+        font-variant-numeric: tabular-nums;
+      }
+      .example-line .ans { color: var(--green); }
+      .controls-line {
+        font-size: 15px; line-height: 1.7; color: var(--muted); font-weight: 700;
+        margin: 0 0 18px; text-align: center;
+      }
+      .controls-line kbd {
+        background: #232f5e; border: 1px solid var(--line); border-bottom-width: 3px;
+        border-radius: 6px; padding: 1px 8px; font-family: inherit; color: var(--ink);
+      }
+      /* 説明ページ：勉強とゲームの2ブロック */
+      .intro-section {
+        border: 1px solid;
+        border-radius: 18px;
+        padding: 14px 14px 12px;
+        margin-bottom: 14px;
+      }
+      .intro-section.study { background: rgba(57, 230, 255, .055); border-color: rgba(57, 230, 255, .38); }
+      .intro-section.game { background: rgba(255, 93, 143, .055); border-color: rgba(255, 93, 143, .38); margin-bottom: 2px; }
+      /* ホームの「ゲームの遊び方」：最初に操作方法、その後に遊び方本文 */
+      #homeHowTo { margin-bottom: 16px; }
+      .howto-controls {
+        background: rgba(7, 12, 32, .6);
+        border: 1px solid rgba(255, 93, 143, .35);
+        border-radius: 14px;
+        padding: 12px 16px;
+        margin-bottom: 14px;
+        font-size: 16px; line-height: 1.85; font-weight: 700; color: #dbe6ff;
+      }
+      .howto-controls h3 { margin: 0 0 4px; font-size: 18px; font-weight: 900; color: #ffb3c9; }
+      .howto-controls kbd {
+        background: #232f5e; border: 1px solid var(--line); border-bottom-width: 3px;
+        border-radius: 6px; padding: 1px 8px; font-family: inherit; color: var(--ink);
+      }
+      .panel h2.section-head {
+        display: flex; align-items: center; gap: 10px;
+        font-size: 20px; font-weight: 900; line-height: 1.3;
+        margin: 0 0 11px;
+      }
+      .section-tag {
+        flex: none;
+        font-size: 13px; font-weight: 900; letter-spacing: .12em;
+        padding: 3px 11px; border-radius: 99px;
+      }
+      .study-tag { background: var(--cyan); color: #06202b; }
+      .game-tag { background: var(--pink); color: #2b0614; }
+      .intro-section .points { margin-bottom: 4px; }
+      .intro-section .lead { margin-bottom: 11px; }
+      .points li > span:last-child { flex: 1; min-width: 0; }
+      .calc {
+        display: block;
+        margin-top: 7px;
+        background: rgba(7, 12, 32, .6);
+        border: 1px solid rgba(120, 160, 255, .2);
+        border-radius: 11px;
+        padding: 7px 12px;
+        font-size: 16.5px; font-weight: 800; line-height: 1.7;
+        font-variant-numeric: tabular-nums;
+      }
+      .calc .ans { color: var(--green); }
+      .game-points .num { background: var(--pink); color: #2b0614; }
+      .game-points .num.warn { background: var(--red); color: #fff; }
+      .game-points b { color: #ffb3c9; }
+      .big-btn {
+        display: block; width: 100%;
+        padding: 16px 20px;
+        font-size: 23px; font-weight: 900; letter-spacing: .06em;
+        color: #241a00;
+        background: linear-gradient(180deg, #ffe97a, var(--yellow) 55%, #ffb300);
+        border: none; border-radius: 18px;
+        box-shadow: 0 10px 30px rgba(255, 184, 0, .35), inset 0 -4px 0 rgba(0,0,0,.18);
+      }
+      .big-btn:active { transform: translateY(2px); }
+      .sub-btn:disabled { opacity: .45; cursor: not-allowed; }
+      .sub-btn {
+        display: block; width: 100%;
+        margin-top: 10px;
+        padding: 12px 20px;
+        font-size: 17px; font-weight: 800;
+        color: var(--ink);
+        background: rgba(255,255,255,.07);
+        border: 1px solid var(--line); border-radius: 16px;
+      }
+
+      /* 強化選択 */
+      .upgrade-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 16px; }
+      .upgrade-card {
+        text-align: center;
+        background: rgba(255,255,255,.06);
+        border: 2px solid rgba(120,160,255,.3);
+        border-radius: 18px;
+        padding: 18px 10px 16px;
+        color: var(--ink);
+      }
+      .upgrade-card:hover, .upgrade-card:focus-visible { border-color: var(--yellow); background: rgba(255, 216, 77, .1); }
+      .upgrade-card .icon { font-size: 40px; line-height: 1.1; display: block; }
+      .upgrade-card .name { display: block; font-size: 18.5px; font-weight: 900; margin: 8px 0 5px; }
+      .upgrade-card .desc { display: block; font-size: 14px; line-height: 1.55; color: var(--muted); font-weight: 700; }
+
+      /* 結果 */
+      .result-score { text-align: center; margin: 6px 0 16px; }
+      .result-score .label { font-size: 14px; font-weight: 800; letter-spacing: .16em; color: var(--muted); }
+      .result-score .value { font-size: clamp(48px, 13vw, 68px); font-weight: 900; line-height: 1.15; color: var(--yellow); font-variant-numeric: tabular-nums; }
+      .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+      .stat {
+        text-align: center;
+        background: rgba(255,255,255,.05);
+        border: 1px solid rgba(120,160,255,.18);
+        border-radius: 14px; padding: 10px 4px;
+      }
+      .stat .v { font-size: 24px; font-weight: 900; font-variant-numeric: tabular-nums; }
+      .stat .l { font-size: 12.5px; font-weight: 800; color: var(--muted); margin-top: 2px; }
+      .rank-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 18px; }
+      .rank-card {
+        text-align: center;
+        border-radius: 18px; padding: 14px 10px;
+        border: 2px solid;
+      }
+      .rank-card.math { background: rgba(57, 230, 255, .08); border-color: rgba(57, 230, 255, .45); }
+      .rank-card.ops { background: rgba(255, 93, 143, .08); border-color: rgba(255, 93, 143, .45); }
+      .rank-card .l { font-size: 14px; font-weight: 900; letter-spacing: .12em; color: var(--muted); }
+      .rank-card .rank { font-size: 56px; font-weight: 900; line-height: 1.15; }
+      .rank-card.math .rank { color: var(--cyan); }
+      .rank-card.ops .rank { color: var(--pink); }
+      .rank-card .comment { font-size: 14.5px; font-weight: 700; line-height: 1.55; color: #dbe6ff; }
+      .review-title { font-size: 19px; font-weight: 900; margin: 0 0 10px; }
+      .review-list { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 9px; }
+      .review-list li {
+        background: rgba(255,255,255,.05);
+        border: 1px solid rgba(120,160,255,.18);
+        border-radius: 14px; padding: 11px 14px;
+      }
+      .review-list .eq { font-size: 20px; font-weight: 900; font-variant-numeric: tabular-nums; }
+      .review-list .eq .ans { color: var(--green); }
+      .review-list .why { font-size: 15px; line-height: 1.6; color: var(--muted); font-weight: 700; margin-top: 3px; }
+      .review-perfect {
+        text-align: center; font-size: 18px; font-weight: 900; color: var(--green);
+        background: rgba(82, 255, 168, .08);
+        border: 1px solid rgba(82, 255, 168, .4);
+        border-radius: 14px; padding: 14px; margin-bottom: 18px;
+      }
+
+      @media (max-width: 520px) {
+        #app { padding: 6px 7px 8px; gap: 6px; }
+        .hud-value { font-size: 19px; }
+        .hud-box { padding: 5px 8px 7px; }
+        #hud { gap: 6px; }
+        .hud-btn { padding: 4px 8px; font-size: 13px; }
+        #controlsHint { display: none; }
+        #fireBtn { width: 88px; height: 88px; font-size: 21px; }
+        .panel { padding: 12px 16px; }
+        .intro-scroll { margin-bottom: 8px; }
+        .upgrade-grid { grid-template-columns: 1fr; }
+        .upgrade-card { display: flex; align-items: center; gap: 14px; text-align: left; padding: 13px 16px; }
+        .upgrade-card .icon { font-size: 34px; }
+        .upgrade-card .name { margin: 0 0 2px; }
+        .stat-grid { grid-template-columns: repeat(3, 1fr); gap: 7px; }
+        .stat .v { font-size: 20px; }
+        #slowBtn { width: 72px; height: 72px; font-size: 14px; }
+        /* 説明ページをスマホでも1画面に収める */
+        .panel h1 { font-size: min(24px, 6.2vw); margin: 7px 0 3px; white-space: nowrap; }
+        .numberline-box svg { width: 74%; margin: 0 auto; }
+        .lead { font-size: 15px; line-height: 1.5; margin-bottom: 8px; }
+        .numberline-box { padding: 6px 6px 0; margin-bottom: 8px; }
+        .example-line { font-size: 20px; margin-bottom: 0; }
+        .points { gap: 6px; margin-bottom: 8px; }
+        .points li { font-size: 15px; line-height: 1.42; padding: 7px 11px; }
+        .points .num { width: 24px; height: 24px; font-size: 14px; }
+        .controls-line { font-size: 13.5px; line-height: 1.55; margin-bottom: 12px; }
+        .big-btn { padding: 12px 18px; font-size: 21px; }
+        .intro-section { padding: 11px 11px 10px; margin-bottom: 11px; }
+        .panel h2.section-head { font-size: 18px; margin-bottom: 9px; }
+        .calc { font-size: 15px; padding: 6px 10px; line-height: 1.65; }
+        .intro-section .lead { font-size: 15.5px; }
+      }
+      /* 説明パネル：見出しと開始ボタンは固定、本文だけスクロール（重ならない） */
+      #introOverlay .panel { display: flex; flex-direction: column; overflow: hidden; }
+      .intro-scroll { overflow-y: auto; min-height: 0; margin-bottom: 14px; padding-right: 2px; }
+      .intro-scroll .controls-line { margin-bottom: 2px; }
+      #startBtn { flex: none; }
+      #introBackBtn { flex: none; }
+      /* テーマ選択ホーム */
+      #homeOverlay .panel { display: flex; flex-direction: column; overflow: hidden; }
+      .home-scroll { overflow-y: auto; min-height: 0; padding-right: 2px; }
+      .home-summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
+      .test-mode-notice {
+        font-size: 13.5px; font-weight: 800; color: #ffe97a; line-height: 1.55;
+        border: 1px dashed rgba(255,216,77,.55); border-radius: 12px;
+        padding: 7px 12px; margin: -4px 0 14px;
+      }
+      .home-summary span {
+        font-size: 15px; font-weight: 900; color: #ffe97a;
+        background: rgba(255,216,77,.1); border: 1px solid rgba(255,216,77,.4);
+        border-radius: 99px; padding: 6px 14px; font-variant-numeric: tabular-nums;
+      }
+      .grade-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+      .grade-tab {
+        flex: 1; padding: 11px 6px; font-size: 18px; font-weight: 900;
+        color: var(--muted); background: rgba(255,255,255,.05);
+        border: 2px solid var(--line); border-radius: 14px;
+      }
+      .grade-tab[aria-selected="true"] { color: #06202b; background: var(--cyan); border-color: var(--cyan); }
+      .theme-list { display: grid; gap: 12px; margin-bottom: 16px; }
+      .theme-card {
+        display: block; width: 100%; text-align: left; color: var(--ink);
+        background: rgba(255,255,255,.055); border: 2px solid rgba(120,160,255,.32);
+        border-radius: 18px; padding: 15px 17px;
+      }
+      .theme-card:hover, .theme-card:focus-visible { border-color: var(--yellow); background: rgba(255,216,77,.08); }
+      .theme-card-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+      .theme-card-name { font-size: 23px; font-weight: 900; }
+      .theme-card-stars { font-size: 21px; color: var(--yellow); letter-spacing: 2px; }
+      .theme-card-stars .off { color: #3a4670; }
+      .badge-clear { font-size: 12.5px; font-weight: 900; letter-spacing: .1em; color: #06351d; background: var(--green); border-radius: 99px; padding: 3px 10px; }
+      .badge-next { font-size: 13px; font-weight: 900; color: #2b0614; background: var(--pink); border-radius: 99px; padding: 3px 11px; }
+      .badge-new { font-size: 12.5px; font-weight: 900; letter-spacing: .1em; color: #241a00; background: var(--yellow); border-radius: 99px; padding: 3px 10px; }
+      .theme-card-desc { display: block; margin-top: 5px; font-size: 15.5px; font-weight: 700; color: #dbe6ff; line-height: 1.55; }
+      .theme-card-stats { display: block; margin-top: 7px; font-size: 15px; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.6; }
+      .theme-card-stats b { color: var(--ink); }
+      .theme-card.locked {
+        opacity: .55; filter: grayscale(.85); cursor: not-allowed;
+        border-style: dashed;
+      }
+      .theme-card.locked:hover, .theme-card.locked:focus-visible {
+        border-color: rgba(120,160,255,.32); background: rgba(255,255,255,.055);
+      }
+      .badge-lock { font-size: 12.5px; font-weight: 900; letter-spacing: .1em; color: #dbe6ff; background: #3a4670; border-radius: 99px; padding: 3px 10px; }
+      .unlock-notice {
+        text-align: center; font-size: 19px; font-weight: 900; line-height: 1.5;
+        color: #2b0614; background: linear-gradient(180deg, #ffb3c9, var(--pink));
+        border-radius: 16px; padding: 12px 16px; margin: 0 0 14px;
+        animation: pulse .6s ease-in-out infinite alternate;
+      }
+      @media (prefers-reduced-motion: reduce) { .unlock-notice { animation: none; } }
+      .coming-soon {
+        text-align: center; font-size: 18px; font-weight: 900; color: var(--muted); line-height: 1.7;
+        border: 2px dashed rgba(120,160,255,.35); border-radius: 18px; padding: 28px 16px; margin-bottom: 16px;
+      }
+      .record-tools { border-top: 1px solid var(--line); padding-top: 14px; margin-bottom: 4px; }
+      .record-tools h2 { font-size: 18px; margin-bottom: 6px; }
+      .record-note { font-size: 13.5px; line-height: 1.6; color: var(--muted); font-weight: 700; margin: 0 0 10px; }
+      .record-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+      .record-btn {
+        flex: 1 1 30%; padding: 10px 8px; font-size: 15px; font-weight: 900; color: var(--ink);
+        background: rgba(255,255,255,.07); border: 1px solid var(--line); border-radius: 13px; white-space: nowrap;
+      }
+      .record-btn.danger { color: #ffb3b3; border-color: rgba(255,93,93,.5); }
+      #recordMsg { font-size: 14.5px; font-weight: 800; color: var(--green); min-height: 1.4em; margin: 8px 0 0; }
+      #recordMsg.error { color: var(--red); }
+      .reset-confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; font-weight: 900; color: #ffb3b3; }
+      /* 結果の星・ベスト */
+      .new-record {
+        display: inline-block; font-size: 17px; font-weight: 900; letter-spacing: .08em;
+        color: #241a00; background: linear-gradient(180deg,#ffe97a,var(--yellow));
+        border-radius: 99px; padding: 5px 18px; margin-bottom: 8px;
+        animation: pulse .6s ease-in-out infinite alternate;
+      }
+      @media (prefers-reduced-motion: reduce) { .new-record { animation: none; } }
+      .result-stars { text-align: center; margin-bottom: 14px; }
+      .result-stars .stars { font-size: 44px; color: var(--yellow); letter-spacing: 6px; line-height: 1.2; }
+      .result-stars .stars .off { color: #3a4670; }
+      .star-breakdown { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; font-size: 15.5px; font-weight: 800; color: var(--muted); }
+      .star-breakdown .got { color: #ffe97a; }
+      .result-best { text-align: center; font-size: 15.5px; font-weight: 800; color: var(--muted); margin: -6px 0 14px; font-variant-numeric: tabular-nums; }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <header id="hud" aria-label="ゲームの状態">
+        <div class="hud-box" id="scoreBox">
+          <div class="hud-label">スコア</div>
+          <div class="hud-value" id="scoreValue">0</div>
+        </div>
+        <div class="hud-box" id="comboBox">
+          <div class="hud-label">コンボ</div>
+          <div class="hud-value" id="comboValue">—</div>
+        </div>
+        <div class="hud-box" id="lifeBox">
+          <div class="hud-label">ライフ</div>
+          <div class="hud-value" id="lifeValue" aria-label="ライフ3">♥♥♥</div>
+        </div>
+        <button class="hud-btn" id="pauseBtn" type="button">一時停止</button>
+        <button class="hud-btn" id="soundBtn" type="button" aria-pressed="true">音 ON</button>
+      </header>
+
+      <div id="progressWrap">
+        <span id="progressLabel">クリアまで</span>
+        <div id="progressBar" role="progressbar" aria-label="正解数" aria-valuemin="0" aria-valuemax="15" aria-valuenow="0">
+          <div id="progressFill"></div>
+        </div>
+        <span id="progressText">正解 0 / 15</span>
+      </div>
+
+      <div id="stockWrap" aria-label="ストック">
+        <span class="stock-chip" id="stockSlow">スロー <b>×1</b></span>
+        <span class="stock-chip" id="stockHint">ヒント <b>×0</b></span>
+        <span class="stock-chip" id="stockShield">シールド <b>×0</b></span>
+      </div>
+
+      <section id="problemBar" aria-live="polite">
+        <div id="qLabel">テーマ選択</div>
+        <div id="problemText">テーマを選ぼう</div>
+      </section>
+
+      <main id="stage">
+        <canvas id="game" aria-label="シューティング画面。答えの数字がついた敵が降りてきます。正しい答えの敵を撃ってください。"></canvas>
+        <div id="toast" aria-live="polite"></div>
+        <div id="thinkingBanner" aria-live="polite" hidden>考え中… 発射キーでスタート</div>
+        <div id="controlsHint">
+          移動：← → キー / A・D / ドラッグ<br />
+          発射：スペースキー / 発射ボタン（考え中はスタート）<br />
+          スロー：Shift / X キー / スローボタン（ストック消費）<br />
+          ヒント：Z キー / ヒントボタン（ストック消費）<br />
+          ゲーム中断：ESCキー（一時停止メニュー）
+        </div>
+        <button id="slowBtn" type="button" aria-label="スローモーション発動">スロー</button>
+        <button id="hintBtn" type="button" aria-label="ヒントを使う">ヒント</button>
+        <button id="fireBtn" type="button" aria-label="発射">発射</button>
+      </main>
+    </div>
+
+    <!-- テーマ選択ホーム -->
+    <div class="overlay" id="homeOverlay">
+      <div class="panel" role="dialog" aria-labelledby="homeTitle">
+        <div class="home-scroll">
+          <span class="theme-tag">数学シューティング</span>
+          <h1 id="homeTitle">テーマを選ぼう</h1>
+          <div class="home-summary" id="homeSummary" aria-label="全体の進捗"></div>
+          <p class="test-mode-notice" id="testModeNotice" hidden></p>
+          <div class="grade-tabs" id="gradeTabs" role="tablist" aria-label="学年">
+            <button class="grade-tab" type="button" role="tab" data-grade="1" aria-selected="true">中1</button>
+            <button class="grade-tab" type="button" role="tab" data-grade="2" aria-selected="false">中2</button>
+            <button class="grade-tab" type="button" role="tab" data-grade="3" aria-selected="false">中3</button>
+          </div>
+          <div class="theme-list" id="themeList"></div>
+          <div class="coming-soon" id="comingSoon" hidden></div>
+          <section class="intro-section game" id="homeHowTo" aria-label="ゲームの遊び方">
+            <h2 class="section-head">
+              <span class="section-tag game-tag">ゲーム</span>ゲームの遊び方
+            </h2>
+            <div class="howto-controls">
+              <h3>操作方法</h3>
+              移動：<kbd>←</kbd><kbd>→</kbd> キー / <kbd>A</kbd><kbd>D</kbd> キー / 画面をドラッグ（タッチ・マウス）<br />
+              発射：<kbd>スペース</kbd>キー / 発射ボタン（「考え中」フェーズではスタート）<br />
+              スロー：<kbd>Shift</kbd> / <kbd>X</kbd> キー / スローボタン（ストックを1回分消費）<br />
+              ヒント：<kbd>Z</kbd> キー / ヒントボタン（ストックを1回分消費）<br />
+              ゲーム中断：<kbd>ESC</kbd>キー（一時停止メニューからテーマ選択へ戻れる）
+            </div>
+            <ul class="points game-points">
+              <li>
+                <span class="num">★</span>
+                <span>早く倒すほど高得点。コンボが続くと倍率もアップ！</span>
+              </li>
+              <li>
+                <span class="num warn">!</span>
+                <span>間違った敵を撃つと大ピンチ。</span>
+              </li>
+              <li>
+                <span class="num">♥</span>
+                <span>突破されても、敵の弾に当たってもライフが1つ減る。強化のシールドは被弾だけを2回防いでくれる。</span>
+              </li>
+              <li>
+                <span class="num">◎</span>
+                <span>スローはストック制。Shift / X キーかスローボタンで使うと4秒間、敵と敵の弾だけがスローになる。</span>
+              </li>
+              <li>
+                <span class="num">?</span>
+                <span>ヒントで選択肢を消せる。強化で手に入れたら、Z キーかヒントボタンで間違った答えの敵を1機消去できる。</span>
+              </li>
+              <li>
+                <span class="num warn">★</span>
+                <span>13〜15問目はボス戦。正解の衛星を撃つとボスにダメージ（HP3）、3回正解するとボス撃破＝クリアで、そのままエンドレスのハードモードが始まる。</span>
+              </li>
+            </ul>
+          </section>
+          <section class="record-tools" aria-label="記録の管理">
+            <h2>記録の管理</h2>
+            <p class="record-note" id="storageNote">記録はこの端末に自動で保存されるよ。</p>
+            <div class="record-btns">
+              <button class="record-btn danger" id="resetBtn" type="button">記録をリセット</button>
+            </div>
+            <div class="reset-confirm" id="resetConfirm" hidden>
+              <span>本当に全部消す？</span>
+              <button class="record-btn danger" id="resetYesBtn" type="button">消す</button>
+              <button class="record-btn" id="resetNoBtn" type="button">やめる</button>
+            </div>
+            <p id="recordMsg" aria-live="polite"></p>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <!-- 説明ページ -->
+    <div class="overlay" id="introOverlay" hidden>
+      <div class="panel" role="dialog" aria-labelledby="introTitle">
+        <span class="theme-tag" id="introTag">中1数学 ・ 正負の数の計算</span>
+        <h1 id="introTitle">答えの敵だけを撃ち落とせ！</h1>
+        <div class="intro-scroll">
+          <section class="intro-section study" aria-label="勉強のポイント">
+            <h2 class="section-head">
+              <span class="section-tag study-tag">勉強</span>
+              <span id="studyHeadText">勉強のポイント</span>
+            </h2>
+            <div id="studyBody"></div>
+          </section>
+
+        </div>
+
+        <button class="big-btn" id="startBtn" type="button">ミッション開始</button>
+        <button class="sub-btn" id="introBackBtn" type="button">テーマ選択に戻る</button>
+      </div>
+    </div>
+
+    <!-- 強化選択 -->
+    <div class="overlay" id="upgradeOverlay" hidden>
+      <div class="panel" role="dialog" aria-labelledby="upgradeTitle">
+        <span class="theme-tag">強化チャンス</span>
+        <h2 id="upgradeTitle" style="margin-top:12px;">5問正解！ 強化を1つ選ぼう</h2>
+        <p class="lead" id="upgradeLead">敵はだんだん速くなる。次に備えよう。</p>
+        <div class="upgrade-grid" id="upgradeGrid"></div>
+      </div>
+    </div>
+
+    <!-- 一時停止 -->
+    <div class="overlay" id="pauseOverlay" hidden>
+      <div class="panel" role="dialog" aria-labelledby="pauseTitle" style="max-width:440px;">
+        <h2 id="pauseTitle">一時停止中</h2>
+        <p class="lead" id="pauseLead">ひと息ついて、ポイントを思い出そう。</p>
+        <p class="lead" style="font-size:15px;">ESCキーでもゲームに戻れるよ。ハードモード中は、テーマ選択へ戻ってもクリアと到達問数が記録される。</p>
+        <button class="big-btn" id="resumeBtn" type="button">ゲームに戻る</button>
+        <button class="sub-btn" id="pauseRestartBtn" type="button">最初からやり直す</button>
+        <button class="sub-btn" id="pauseIntroBtn" type="button">説明ページに戻る</button>
+        <button class="sub-btn" id="pauseHomeBtn" type="button">テーマ選択に戻る</button>
+      </div>
+    </div>
+
+    <!-- 結果 -->
+    <div class="overlay" id="resultOverlay" hidden>
+      <div class="panel" role="dialog" aria-labelledby="resultTitle">
+        <span class="theme-tag" id="resultTag">ミッション結果</span>
+        <h2 id="resultTitle" style="margin-top:12px;">クリア！</h2>
+        <p class="lead" id="resultLead"></p>
+        <p class="unlock-notice" id="unlockNotice" hidden></p>
+        <div class="result-score">
+          <div><span class="new-record" id="newRecordBadge" hidden>NEW RECORD！</span></div>
+          <div class="label">スコア</div>
+          <div class="value" id="resultScore">0</div>
+        </div>
+        <p class="result-best" id="resultBest"></p>
+        <div class="result-stars">
+          <div class="stars" id="resultStars" aria-label="獲得した星"></div>
+          <ul class="star-breakdown" id="starBreakdown"></ul>
+        </div>
+        <div class="stat-grid">
+          <div class="stat"><div class="v" id="statAccuracy">—</div><div class="l">正解率（一発正解）</div></div>
+          <div class="stat"><div class="v" id="statCombo">0</div><div class="l">最大コンボ</div></div>
+          <div class="stat"><div class="v" id="statCorrect">0 / 15</div><div class="l">正解数</div></div>
+          <div class="stat"><div class="v" id="statHits">0</div><div class="l">被弾回数</div></div>
+          <div class="stat"><div class="v" id="statHint">0</div><div class="l">ヒント使用回数</div></div>
+          <div class="stat"><div class="v" id="statSlow">0</div><div class="l">スロー使用回数</div></div>
+        </div>
+        <div class="rank-grid">
+          <div class="rank-card math">
+            <div class="l">数学ランク</div>
+            <div class="rank" id="mathRank">C</div>
+            <div class="comment" id="mathComment"></div>
+          </div>
+          <div class="rank-card ops">
+            <div class="l">操作ランク</div>
+            <div class="rank" id="opsRank">C</div>
+            <div class="comment" id="opsComment"></div>
+          </div>
+        </div>
+        <h3 class="review-title">復習リスト（間違えた問題）</h3>
+        <div id="reviewArea"></div>
+        <button class="big-btn" id="restartBtn" type="button">もう一度プレイ</button>
+        <button class="sub-btn" id="nextThemeBtn" type="button">次のテーマへ</button>
+        <button class="sub-btn" id="resultHomeBtn" type="button">テーマ選択へ</button>
+      </div>
+    </div>
+<script>
+(function () {
+  'use strict';
+
+  /* ============================================================
+     テストモード（常時全解放）フラグ
+     ------------------------------------------------------------
+     false（デフォルト）: 段階的解放。前のステージをクリアすると
+       次のステージが解放され、ボス連戦はクリア済みテーマの
+       ボスだけが対象になる。
+     true : テストモード。全ステージとボス連戦（全ボス）が最初
+       から解放され、ホーム画面にその旨が表示される。
+     ============================================================ */
+  const TEST_MODE_UNLOCK_ALL = false;
+
+  /* ================= ユーティリティ ================= */
+  function randInt(min, max) { return min + Math.floor(Math.random() * (max - min + 1)); }
+  function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function shuffle(arr) {
+    var a = arr.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  var MINUS = '−';
+  function sgn(n) { return n < 0 ? MINUS + Math.abs(n) : String(n); }          // 答え表示用
+  function term(n) { return n < 0 ? '(' + MINUS + Math.abs(n) + ')' : String(n); } // 式の中の数
+
+  /* ================= 効果音（WebAudio） ================= */
+  var audioCtx = null;
+  var soundOn = true;
+  function ensureAudio() {
+    if (!audioCtx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  }
+  function tone(freq, dur, type, vol, slideTo, delay) {
+    if (!soundOn || !audioCtx) return;
+    var t0 = audioCtx.currentTime + (delay || 0);
+    var osc = audioCtx.createOscillator();
+    var gain = audioCtx.createGain();
+    osc.type = type || 'square';
+    osc.frequency.setValueAtTime(freq, t0);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), t0 + dur);
+    gain.gain.setValueAtTime(vol || 0.08, t0);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(t0); osc.stop(t0 + dur + 0.02);
+  }
+  function noiseBurst(dur, vol, delay) {
+    if (!soundOn || !audioCtx) return;
+    var t0 = audioCtx.currentTime + (delay || 0);
+    var len = Math.floor(audioCtx.sampleRate * dur);
+    var buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    var data = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    var src = audioCtx.createBufferSource(); src.buffer = buf;
+    var gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(vol || 0.15, t0);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    var filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass'; filter.frequency.value = 900;
+    src.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+    src.start(t0);
+  }
+  var sfx = {
+    shoot: function () { tone(880, 0.12, 'square', 0.045, 220); },
+    correct: function () { tone(660, 0.1, 'square', 0.07); tone(880, 0.1, 'square', 0.07, null, 0.08); tone(1320, 0.18, 'square', 0.07, null, 0.16); noiseBurst(0.25, 0.12); },
+    wrong: function () { tone(180, 0.28, 'sawtooth', 0.09, 90); },
+    speedUp: function () { tone(520, 0.16, 'square', 0.06, 1040, 0.18); tone(780, 0.14, 'square', 0.05, 1560, 0.3); },
+    hit: function () { tone(300, 0.2, 'sawtooth', 0.09, 120); noiseBurst(0.15, 0.1); },
+    breach: function () { noiseBurst(0.5, 0.22); tone(140, 0.5, 'sawtooth', 0.1, 50); },
+    shield: function () { tone(1200, 0.15, 'sine', 0.09, 1800); },
+    hint: function () { tone(1046, 0.12, 'sine', 0.08); tone(1568, 0.18, 'sine', 0.08, null, 0.1); },
+    slow: function () { tone(920, 0.55, 'sine', 0.09, 230); tone(460, 0.55, 'triangle', 0.07, 115, 0.05); },
+    upgrade: function () { [523, 659, 784, 1046].forEach(function (f, i) { tone(f, 0.14, 'square', 0.06, null, i * 0.09); }); },
+    clear: function () { [523, 659, 784, 1046, 784, 1046, 1318].forEach(function (f, i) { tone(f, 0.2, 'square', 0.07, null, i * 0.13); }); },
+    over: function () { [392, 370, 349, 311].forEach(function (f, i) { tone(f, 0.32, 'triangle', 0.1, null, i * 0.24); }); },
+    appear: function (n) { tone(520 + (n || 1) * 90, 0.09, 'sine', 0.05); },
+    startBattle: function () { tone(660, 0.1, 'square', 0.06, 990); tone(990, 0.14, 'square', 0.06, null, 0.08); },
+    boss: function () { tone(98, 0.5, 'sawtooth', 0.11, 65); tone(147, 0.5, 'sawtooth', 0.09, 98, 0.12); tone(196, 0.6, 'square', 0.07, 131, 0.24); },
+    bossHit: function () { noiseBurst(0.4, 0.2); tone(220, 0.35, 'sawtooth', 0.1, 55); tone(880, 0.16, 'square', 0.06, 1320, 0.05); },
+    revenge: function () { tone(196, 0.22, 'sawtooth', 0.08); tone(196, 0.22, 'sawtooth', 0.08, null, 0.26); tone(294, 0.35, 'sawtooth', 0.08, null, 0.52); }
+  };
+
+  /* ================= 問題生成 ================= */
+  // 選択肢は「よくある符号ミス」から作る
+  function makeChoices(answer, candidates) {
+    var seen = {};
+    seen[answer] = true;
+    var pool = [];
+    candidates.forEach(function (c) {
+      if (typeof c === 'number' && isFinite(c) && !seen[c]) { seen[c] = true; pool.push(c); }
+    });
+    var fillers = [answer + 1, answer - 1, answer + 2, answer - 2, -answer, answer + 10, answer - 10, answer + 3, answer - 3];
+    for (var i = 0; pool.length < 3 && i < fillers.length; i++) {
+      if (!seen[fillers[i]]) { seen[fillers[i]] = true; pool.push(fillers[i]); }
+    }
+    return shuffle([answer].concat(shuffle(pool).slice(0, 3)));
+  }
+  function signedSmall(minAbs, maxAbs, allowPositive) {
+    var v = randInt(minAbs, maxAbs);
+    if (allowPositive && Math.random() < 0.45) return v;
+    return -v;
+  }
+
+  function qAddSub(big) {
+    var lim = big ? 29 : 9;
+    var a = 0, b = 0, guard = 0;
+    do {
+      a = randInt(-lim, lim); b = randInt(-lim, lim); guard++;
+    } while ((a === 0 || b === 0 || (a > 0 && b > 0)) && guard < 60);
+    if (Math.random() < 0.5) {
+      // たし算
+      var ansA = a + b;
+      var dir = b > 0 ? '右' : '左';
+      return {
+        text: term(a) + ' + ' + term(b), answer: ansA, kind: '加減',
+        explain: '数直線で ' + sgn(a) + ' から' + dir + 'へ ' + Math.abs(b) + ' 進むと ' + sgn(ansA) + '。',
+        cands: [a - b, -ansA, Math.abs(a) + Math.abs(b), -(Math.abs(a) + Math.abs(b)), a + Math.abs(b)]
+      };
+    }
+    // ひき算
+    var ansS = a - b;
+    return {
+      text: term(a) + ' ' + MINUS + ' ' + term(b), answer: ansS, kind: '加減',
+      explain: '引く数の符号を変えて足す。' + term(a) + ' + ' + term(-b) + ' = ' + sgn(ansS) + '。',
+      cands: [a + b, -ansS, b - a, a - Math.abs(b), Math.abs(a) - Math.abs(b)]
+    };
+  }
+
+  function qMul() {
+    var a = signedSmall(2, 9, true);
+    var b = signedSmall(2, 9, true);
+    if (a > 0 && b > 0) b = -b;
+    var ans = a * b;
+    var same = (a < 0) === (b < 0);
+    return {
+      text: term(a) + ' × ' + term(b), answer: ans, kind: '乗除',
+      explain: (same ? '同じ符号どうしなので答えは＋。' : '違う符号どうしなので答えは−。') +
+        Math.abs(a) + '×' + Math.abs(b) + '=' + Math.abs(ans) + ' で、答えは ' + sgn(ans) + '。',
+      cands: [-ans, ans + a, ans - b, (Math.abs(a) + Math.abs(b)) * (ans < 0 ? -1 : 1), ans + 2 * b]
+    };
+  }
+
+  function qDiv() {
+    var b = signedSmall(2, 9, true);
+    var q = signedSmall(2, 9, true);
+    if (b > 0 && q > 0) q = -q;
+    var a = b * q;
+    var same = (a < 0) === (b < 0);
+    return {
+      text: term(a) + ' ÷ ' + term(b), answer: q, kind: '乗除',
+      explain: (same ? '同じ符号どうしなので答えは＋。' : '違う符号どうしなので答えは−。') +
+        Math.abs(a) + '÷' + Math.abs(b) + '=' + Math.abs(q) + ' で、答えは ' + sgn(q) + '。',
+      cands: [-q, q + 2, q - 2, -(q + 1), q + Math.abs(b)]
+    };
+  }
+
+  function qMixed() {
+    var type = randInt(0, 3);
+    if (type === 0) {
+      // a × b + c（かけ算が先）
+      var a = signedSmall(2, 6, true), b = signedSmall(2, 6, true), c = signedSmall(1, 9, true);
+      if (a > 0 && b > 0) b = -b;
+      var ans0 = a * b + c;
+      return {
+        text: term(a) + ' × ' + term(b) + ' + ' + term(c), answer: ans0, kind: '混合',
+        explain: 'かけ算を先に計算。' + term(a) + '×' + term(b) + '=' + sgn(a * b) + '、それに ' + sgn(c) + ' を足して ' + sgn(ans0) + '。',
+        cands: [a * (b + c), -(a * b) + c, a * b - c, -ans0]
+      };
+    }
+    if (type === 1) {
+      // a − b × c
+      var a1 = randInt(-9, 12), b1 = signedSmall(2, 6, true), c1 = signedSmall(2, 6, true);
+      var ans1 = a1 - b1 * c1;
+      return {
+        text: term(a1) + ' ' + MINUS + ' ' + term(b1) + ' × ' + term(c1), answer: ans1, kind: '混合',
+        explain: 'かけ算を先に計算。' + term(b1) + '×' + term(c1) + '=' + sgn(b1 * c1) + '、' + sgn(a1) + ' から引いて ' + sgn(ans1) + '。',
+        cands: [(a1 - b1) * c1, a1 + b1 * c1, -ans1, a1 - Math.abs(b1 * c1)]
+      };
+    }
+    if (type === 2) {
+      // a ÷ b − c
+      var b2 = signedSmall(2, 6, true), q2 = signedSmall(2, 9, true), c2 = signedSmall(1, 9, true);
+      var a2 = b2 * q2;
+      var ans2 = q2 - c2;
+      return {
+        text: term(a2) + ' ÷ ' + term(b2) + ' ' + MINUS + ' ' + term(c2), answer: ans2, kind: '混合',
+        explain: 'わり算を先に計算。' + term(a2) + '÷' + term(b2) + '=' + sgn(q2) + '、そこから ' + sgn(c2) + ' を引いて ' + sgn(ans2) + '。',
+        cands: [-q2 - c2, q2 + c2, -ans2, q2 - Math.abs(c2)]
+      };
+    }
+    // 3つの数の加減
+    var a3 = signedSmall(2, 12, true), b3 = signedSmall(2, 12, true), c3 = signedSmall(2, 12, true);
+    var ans3 = a3 + b3 - c3;
+    return {
+      text: term(a3) + ' + ' + term(b3) + ' ' + MINUS + ' ' + term(c3), answer: ans3, kind: '混合',
+      explain: '左から順に。' + term(a3) + '+' + term(b3) + '=' + sgn(a3 + b3) + '、そこから ' + sgn(c3) + ' を引いて ' + sgn(ans3) + '。',
+      cands: [a3 + b3 + c3, a3 - b3 - c3, -ans3, a3 - b3 + c3]
+    };
+  }
+
+  function qPower() {
+    var n = randInt(2, 6);
+    if (Math.random() < 0.5) {
+      // (−n)²
+      var ansA = n * n;
+      return {
+        text: '(' + MINUS + n + ')²', answer: ansA, kind: '混合',
+        explain: '(' + MINUS + n + ')² は (' + MINUS + n + ')×(' + MINUS + n + ') のこと。同じ符号どうしで＋になり、答えは ' + ansA + '。',
+        cands: [-ansA, -2 * n, 2 * n, ansA + n]
+      };
+    }
+    // −n²
+    var ansB = -(n * n);
+    return {
+      text: MINUS + n + '²', answer: ansB, kind: '混合',
+      explain: MINUS + n + '² は ' + n + '²=' + (n * n) + ' にマイナスがついた数。答えは ' + sgn(ansB) + '。(' + MINUS + n + ')² とは違う！',
+      cands: [n * n, 2 * n, -2 * n, ansB - n]
+    };
+  }
+
+  /* ================= テーマ別・問題生成 ================= */
+  // 答えと選択肢は全テーマ共通で「表示文字列」で持つ（例: '−3' / '7x+4' / 'x=4'）
+  function makeStringChoices(answer, candidates) {
+    var seen = {};
+    seen[answer] = true;
+    var pool = [];
+    candidates.forEach(function (c) {
+      if (typeof c === 'string' && c !== '' && !seen[c]) { seen[c] = true; pool.push(c); }
+    });
+    return shuffle([answer].concat(shuffle(pool).slice(0, 3)));
+  }
+  function nz(min, max) { // 0を除く整数
+    var v = 0;
+    while (v === 0) v = randInt(min, max);
+    return v;
+  }
+  // 係数と定数から式の文字列を作る（1x→x、−1x→−x、+0は省略）
+  function fmtX(coef, cons) {
+    if (coef === 0) return sgn(cons);
+    var xPart = coef === 1 ? 'x' : coef === -1 ? MINUS + 'x' : sgn(coef) + 'x';
+    if (cons === 0) return xPart;
+    return xPart + (cons > 0 ? '+' + cons : MINUS + Math.abs(cons));
+  }
+  // 項の並びから式を作る parts: [{c:係数, x:true/false}]
+  function buildExpr(parts) {
+    var out = '';
+    parts.forEach(function (pt) {
+      if (pt.c === 0) return;
+      var abs = pt.x ? (Math.abs(pt.c) === 1 ? 'x' : Math.abs(pt.c) + 'x') : String(Math.abs(pt.c));
+      if (out === '') out = (pt.c < 0 ? MINUS : '') + abs;
+      else out += (pt.c < 0 ? ' ' + MINUS + ' ' : ' + ') + abs;
+    });
+    return out === '' ? '0' : out;
+  }
+
+  /* --- テーマ1: 正負の数の計算（既存ジェネレータを文字列化） --- */
+  function genSeifu(correctCount) {
+    var tier = correctCount < 5 ? 1 : (correctCount < 10 ? 2 : 3);
+    var q;
+    if (tier === 1) q = qAddSub(false);
+    else if (tier === 2) q = pick([qMul, qDiv, function () { return qAddSub(true); }, qMul, qDiv])();
+    else q = pick([qMixed, qMixed, qPower, qMul, qDiv])();
+    q.choices = makeChoices(q.answer, q.cands).map(sgn);
+    q.answer = sgn(q.answer);
+    return q;
+  }
+
+  /* --- 文字式の計算（①②ステージ / ③ステージ） --- */
+  // part '12': 同類項のみ（①②）。part '3': 最初の5問は①②の復習
+  // （1〜2問目は①、3〜5問目は②）、6問目以降とボス戦は③の分配法則
+  function genMoji(correctCount, part) {
+    var tier;
+    if (part === '3') tier = correctCount < 2 ? 1 : (correctCount < 5 ? 2 : 3);
+    else tier = correctCount < 5 ? 1 : 2;
+    var q;
+    if (tier === 1) {
+      // 同類項をまとめる ax + bx
+      var a = nz(-9, 9), b = nz(-9, 9), guard = 0;
+      while (a + b === 0 && guard++ < 40) b = nz(-9, 9);
+      var p1 = a + b;
+      q = {
+        text: buildExpr([{ c: a, x: true }, { c: b, x: true }]),
+        answer: fmtX(p1, 0), kind: '同類項',
+        explain: 'xのついた項同士をまとめる。' + sgn(a) + 'x と ' + sgn(b) + 'x で (' +
+          sgn(a) + (b < 0 ? MINUS + Math.abs(b) : '+' + b) + ')x = ' + fmtX(p1, 0) + '。',
+        cands: [fmtX(a - b, 0), fmtX(-p1, 0), sgn(p1), fmtX(p1 + 2, 0), fmtX(p1 - 2, 0),
+          fmtX(Math.abs(a) + Math.abs(b), 0), fmtX(p1 + 1, 0), fmtX(p1 - 1, 0)]
+      };
+    } else if (tier === 2) {
+      // xの項と数字の項をそれぞれまとめる
+      var a2 = nz(-8, 8), b2 = nz(-8, 8), c2 = nz(-9, 9), d2 = nz(-9, 9), g2 = 0;
+      while ((a2 + b2 === 0 || c2 + d2 === 0) && g2++ < 60) {
+        b2 = nz(-8, 8); d2 = nz(-9, 9);
+      }
+      var p2 = a2 + b2, q2 = c2 + d2;
+      var order = pick([
+        [{ c: a2, x: true }, { c: c2 }, { c: b2, x: true }, { c: d2 }],
+        [{ c: a2, x: true }, { c: b2, x: true }, { c: c2 }, { c: d2 }],
+        [{ c: c2 }, { c: a2, x: true }, { c: d2 }, { c: b2, x: true }]
+      ]);
+      q = {
+        text: buildExpr(order),
+        answer: fmtX(p2, q2), kind: '同類項',
+        explain: 'x同士、数字同士でまとめる。xは ' + sgn(a2) + (b2 < 0 ? MINUS + Math.abs(b2) : '+' + b2) +
+          '=' + sgn(p2) + '、数字は ' + sgn(c2) + (d2 < 0 ? MINUS + Math.abs(d2) : '+' + d2) + '=' + sgn(q2) +
+          ' で、答えは ' + fmtX(p2, q2) + '。xと数字はまとめられない！',
+        cands: [fmtX(p2, -q2), fmtX(a2 - b2, c2 - d2), fmtX(p2 + q2, 0), sgn(p2 + q2),
+          fmtX(p2, q2 + 2), fmtX(p2, q2 - 2), fmtX(-p2, q2), fmtX(p2 + 1, q2), fmtX(p2 - 1, q2)]
+      };
+    } else {
+      // 分配法則 a(x+b) など
+      var a3 = pick([-6, -5, -4, -3, -2, 2, 3, 4, 5, 6]);
+      var b3 = nz(-9, 9);
+      var inner = '(' + buildExpr([{ c: 1, x: true }, { c: b3 }]) + ')';
+      var head = (a3 < 0 ? '(' + MINUS + Math.abs(a3) + ')' : String(a3)) + inner;
+      var type = randInt(0, 2);
+      var p3, q3, text3, extra = [];
+      if (type === 0) {
+        p3 = a3; q3 = a3 * b3; text3 = head;
+        extra = [fmtX(a3, b3)]; // 分配漏れ
+      } else if (type === 1) {
+        var c3 = nz(-6, 6), g3 = 0;
+        while (a3 + c3 === 0 && g3++ < 40) c3 = nz(-6, 6);
+        p3 = a3 + c3; q3 = a3 * b3;
+        text3 = head + (c3 < 0 ? ' ' + MINUS + ' ' + (Math.abs(c3) === 1 ? 'x' : Math.abs(c3) + 'x')
+          : ' + ' + (c3 === 1 ? 'x' : c3 + 'x'));
+        extra = [fmtX(p3, b3), fmtX(a3, q3)]; // 分配漏れ / 後ろの項を忘れる
+      } else {
+        var d3 = nz(-9, 9);
+        p3 = a3; q3 = a3 * b3 + d3;
+        text3 = head + (d3 < 0 ? ' ' + MINUS + ' ' + Math.abs(d3) : ' + ' + d3);
+        extra = [fmtX(a3, b3 + d3), fmtX(a3, a3 * b3)]; // 分配漏れ / 後ろの項を忘れる
+      }
+      q = {
+        text: text3,
+        answer: fmtX(p3, q3), kind: '分配法則',
+        explain: 'かっこの外の数を、中の両方にかける。' + sgn(a3) + '×x=' + fmtX(a3, 0) + '、' +
+          sgn(a3) + '×(' + sgn(b3) + ')=' + sgn(a3 * b3) + '。符号に注意して、答えは ' + fmtX(p3, q3) + '。',
+        cands: extra.concat([fmtX(p3, -q3), fmtX(-p3, q3), fmtX(p3 + 1, q3), fmtX(p3 - 1, q3),
+          fmtX(p3, q3 + 2), fmtX(p3, q3 - 2), fmtX(p3 + q3, 0)])
+      };
+    }
+    q.choices = makeStringChoices(q.answer, q.cands);
+    return q;
+  }
+
+  /* --- 一次方程式（①②ステージ / ③④ステージ） --- */
+  // part '12': 移項と割り算のみ（①②）。part '34': 両辺にx・かっこを外す（③）と
+  // 最初に両辺を割る（④）のみ。③④は序盤は③の基本と④のかっこ型を中心にし、
+  // 6問目以降とボス戦ではかっこ＋両辺にx、先に割る ax+b=c 型も混ざる
+  function genHouteishiki(correctCount, part) {
+    var n, text, explain, kind, candNums;
+    if (part !== '34') {
+      var tier = correctCount < 5 ? 1 : 2;
+      if (tier === 1) {
+        var type1 = randInt(0, 2);
+        if (type1 === 0) { // x + a = b
+          var a1 = randInt(2, 12); n = randInt(2, 12);
+          text = 'x + ' + a1 + ' = ' + (n + a1); kind = '移項';
+          explain = a1 + ' を右辺に移項すると符号が変わる。x = ' + (n + a1) + ' ' + MINUS + ' ' + a1 + ' = ' + n + '。';
+          candNums = [n + 2 * a1, -n, n + a1, n - a1];
+        } else if (type1 === 1) { // x − a = b
+          var a1b = randInt(2, 12); n = randInt(a1b + 1, a1b + 12);
+          text = 'x ' + MINUS + ' ' + a1b + ' = ' + (n - a1b); kind = '移項';
+          explain = MINUS + a1b + ' を移項すると +' + a1b + ' になる。x = ' + (n - a1b) + ' + ' + a1b + ' = ' + n + '。';
+          candNums = [n - 2 * a1b, -n, n - a1b, n + a1b];
+        } else { // ax = b
+          var a1c = randInt(2, 9); n = randInt(2, 12);
+          text = a1c + 'x = ' + (a1c * n); kind = '両辺を割る';
+          explain = '両辺を ' + a1c + ' で割る。x = ' + (a1c * n) + ' ÷ ' + a1c + ' = ' + n + '。';
+          candNums = [a1c * n - a1c, -n, n + a1c, Math.round(n / a1c)];
+        }
+      } else {
+        // ax + b = c（bは符号つき）
+        var a2 = randInt(2, 6); n = randInt(2, 12);
+        var b2 = nz(-12, 12);
+        if (Math.random() < 0.25) { a2 = -a2; } // −ax + b = c も出す
+        var c2 = a2 * n + b2;
+        text = buildExpr([{ c: a2, x: true }, { c: b2 }]) + ' = ' + sgn(c2); kind = '移項と割り算';
+        explain = 'まず ' + sgn(b2) + ' を移項して ' + fmtX(a2, 0) + ' = ' + sgn(c2 - b2) +
+          '、両辺を ' + sgn(a2) + ' で割って x = ' + n + '。';
+        candNums = [Math.round((c2 + b2) / a2), -n, n + 2, n - 2, c2 - b2];
+      }
+    } else {
+      var type = pick(correctCount < 5 ? [0, 0, 2, 2, 1] : [0, 1, 2, 3, 0, 1, 3]);
+      if (type === 0) { // ③ ax + b = cx + d（右辺の係数が大きい場合もある）
+        var a3 = 1, c3 = 1, guard3 = 0;
+        while ((a3 === c3 || Math.abs(a3 - c3) > 5) && guard3++ < 60) {
+          a3 = randInt(1, 8); c3 = randInt(1, 8);
+        }
+        n = nz(-6, 10);
+        var b3 = nz(-12, 12);
+        var d3 = (a3 - c3) * n + b3;
+        if (d3 === 0) { b3 += 2; d3 += 2; }
+        text = buildExpr([{ c: a3, x: true }, { c: b3 }]) + ' = ' +
+          buildExpr([{ c: c3, x: true }, { c: d3 }]); kind = '両辺にx';
+        explain = a3 > c3
+          ? '両辺にxがあるときは、xの項を左辺、数字を右辺に集める。' + (a3 - c3) + 'x = ' + sgn(d3 - b3) +
+            ' となり、両辺を ' + (a3 - c3) + ' で割って x = ' + sgn(n) + '。移項のたびに符号が変わる！'
+          : '両辺にxがあるときは、xの項を右辺に集めると係数が負にならなくて楽。' + sgn(b3 - d3) + ' = ' + (c3 - a3) +
+            'x となり、両辺を ' + (c3 - a3) + ' で割って x = ' + sgn(n) + '。移項のたびに符号が変わる！';
+        candNums = [Math.round((d3 + b3) / (a3 - c3)), Math.round((d3 - b3) / (a3 + c3)), -n, n + 2, n - 2];
+      } else if (type === 1) { // ③ a(x + b) = cx + d（かっこを外してから集める）
+        var a4 = randInt(2, 5);
+        var c4 = Math.random() < 0.7 ? randInt(1, a4 - 1) : a4 + randInt(1, 2);
+        var b4 = nz(-6, 6);
+        n = nz(-4, 10);
+        var d4 = (a4 - c4) * n + a4 * b4;
+        if (d4 === 0) { b4 += 1; d4 += a4; }
+        text = a4 + '(' + buildExpr([{ c: 1, x: true }, { c: b4 }]) + ') = ' +
+          buildExpr([{ c: c4, x: true }, { c: d4 }]); kind = 'かっこを外す';
+        explain = 'まず分配法則でかっこを外す。' + fmtX(a4, a4 * b4) + ' = ' +
+          buildExpr([{ c: c4, x: true }, { c: d4 }]) + '。' +
+          (a4 > c4
+            ? 'xの項と数字を集めると ' + (a4 - c4) + 'x = ' + sgn(d4 - a4 * b4) + '、x = ' + sgn(n) + '。'
+            : 'xの項を右辺に集めると ' + sgn(a4 * b4 - d4) + ' = ' + (c4 - a4) + 'x、x = ' + sgn(n) + '。');
+        candNums = [Math.round((d4 - b4) / (a4 - c4)), Math.round((d4 + a4 * b4) / (a4 - c4)), -n, n + 2, n - 2];
+      } else if (type === 2) { // ④ a(x + b) = c（最初に両辺を割る）
+        var a5 = randInt(2, 6), b5 = nz(-8, 8);
+        n = randInt(2, 12);
+        if (n + b5 === 0) b5 += 1;
+        var c5 = a5 * (n + b5);
+        text = a5 + '(' + buildExpr([{ c: 1, x: true }, { c: b5 }]) + ') = ' + sgn(c5); kind = '両辺を割る';
+        explain = 'すべての項が ' + a5 + ' で割れるので、最初に両辺を ' + a5 + ' で割る。' +
+          buildExpr([{ c: 1, x: true }, { c: b5 }]) + ' = ' + sgn(n + b5) +
+          '、移項して x = ' + n + '。分配法則でかっこを外しても同じ答えになる。';
+        candNums = [Math.round(c5 / a5) + b5, -n, n + b5, n - b5, n + 2];
+      } else { // ④ ax + b = c（すべての項が同じ数で割れる）
+        var k6 = randInt(2, 4), a6 = randInt(2, 5), b6 = nz(-6, 6);
+        n = nz(-5, 10);
+        var c6 = a6 * n + b6;
+        if (c6 === 0) { b6 += 1; c6 += 1; }
+        text = buildExpr([{ c: k6 * a6, x: true }, { c: k6 * b6 }]) + ' = ' + sgn(k6 * c6); kind = '両辺を割る';
+        explain = 'すべての項が ' + k6 + ' で割れるので、最初に両辺を ' + k6 + ' で割る。' +
+          fmtX(a6, b6) + ' = ' + sgn(c6) + '、移項して ' + a6 + 'x = ' + sgn(c6 - b6) +
+          '、x = ' + sgn(n) + '。';
+        candNums = [Math.round((k6 * c6 + k6 * b6) / (k6 * a6)), -n, n + 2, n - 2, c6 - b6];
+      }
+    }
+    return {
+      text: text,
+      prompt: text + '　x = ?',
+      reveal: text + '　→　x = ' + sgn(n),
+      answer: 'x=' + sgn(n), kind: kind, explain: explain,
+      choices: makeChoices(n, candNums).map(function (v) { return 'x=' + sgn(v); })
+    };
+  }
+
+  /* ================= テーマ定義 ================= */
+  var THEMES = [
+    {
+      id: 'seifu', grade: 1, title: '正負の数の計算', thinkInterval: 1.0,
+      tag: '中1数学 ・ 正負の数の計算',
+      introTitle: '答えの敵だけを撃ち落とせ！',
+      desc: '符号ミスを見破れ。マイナスを引く・かけ算の符号がカギ。',
+      gen: genSeifu,
+      studyHTML: `
+                <div class="numberline-box">
+                  <div class="example-line">例題：(−4) − (−7) = <span class="ans">3</span></div>
+                  <svg viewBox="0 0 560 132" role="img" aria-label="数直線の図。マイナス4からプラス7進むと3に着く">
+                    <defs>
+                      <marker id="arrowHead" markerWidth="9" markerHeight="9" refX="6" refY="3" orient="auto">
+                        <path d="M0,0 L7,3 L0,6 Z" fill="#52ffa8"></path>
+                      </marker>
+                    </defs>
+                    <!-- 数直線 -8..8、x = 280 + n*32 -->
+                    <line x1="14" y1="92" x2="546" y2="92" stroke="#7d94cf" stroke-width="3" stroke-linecap="round"></line>
+                    <path d="M546,92 l-12,-6 v12 Z" fill="#7d94cf"></path>
+                    <g stroke="#54679c" stroke-width="2">
+                      <line x1="24" y1="86" x2="24" y2="98"/><line x1="56" y1="86" x2="56" y2="98"/>
+                      <line x1="88" y1="86" x2="88" y2="98"/><line x1="120" y1="86" x2="120" y2="98"/>
+                      <line x1="152" y1="86" x2="152" y2="98"/><line x1="184" y1="86" x2="184" y2="98"/>
+                      <line x1="216" y1="86" x2="216" y2="98"/><line x1="248" y1="86" x2="248" y2="98"/>
+                      <line x1="280" y1="84" x2="280" y2="100"/><line x1="312" y1="86" x2="312" y2="98"/>
+                      <line x1="344" y1="86" x2="344" y2="98"/><line x1="376" y1="86" x2="376" y2="98"/>
+                      <line x1="408" y1="86" x2="408" y2="98"/><line x1="440" y1="86" x2="440" y2="98"/>
+                      <line x1="472" y1="86" x2="472" y2="98"/><line x1="504" y1="86" x2="504" y2="98"/>
+                      <line x1="536" y1="86" x2="536" y2="98"/>
+                    </g>
+                    <g fill="#a9b8dd" font-size="16" font-weight="700" text-anchor="middle">
+                      <text x="24" y="122">−8</text><text x="88" y="122">−6</text>
+                      <text x="152" y="122">−4</text><text x="216" y="122">−2</text>
+                      <text x="280" y="122">0</text><text x="344" y="122">2</text>
+                      <text x="376" y="122">3</text><text x="440" y="122">5</text>
+                      <text x="504" y="122">7</text>
+                    </g>
+                    <!-- -4 から +7 の矢印 -->
+                    <path d="M152,78 C 220,18 310,18 368,72" fill="none" stroke="#52ffa8" stroke-width="4" stroke-linecap="round" marker-end="url(#arrowHead)"></path>
+                    <text x="264" y="30" fill="#52ffa8" font-size="21" font-weight="900" text-anchor="middle">−(−7) は ＋7 と同じ！</text>
+                    <circle cx="152" cy="92" r="9" fill="#39e6ff" stroke="#fff" stroke-width="3"></circle>
+                    <text x="152" y="66" fill="#39e6ff" font-size="19" font-weight="900" text-anchor="middle">スタート −4</text>
+                    <circle cx="376" cy="92" r="9" fill="#52ffa8" stroke="#fff" stroke-width="3"></circle>
+                    <text x="392" y="66" fill="#52ffa8" font-size="19" font-weight="900" text-anchor="middle">ゴール 3</text>
+                  </svg>
+                </div>
+
+                <ul class="points">
+                  <li><span class="num">1</span><span><b>マイナスを引く ＝ プラスを足す。</b>引く数の符号を変えて、たし算に直そう。
+                    <span class="calc">(−4) − (−7) ＝ (−4) + 7 ＝ <span class="ans">3</span><br />
+                    (+5) − (−2) ＝ (+5) + 2 ＝ <span class="ans">7</span><br />
+                    (−2) − (+5) ＝ (−2) + (−5) ＝ <span class="ans">−7</span></span></span></li>
+                  <li><span class="num">2</span><span><b>かけ算・わり算は、符号を先に決める。</b>同じ符号どうしは＋、違う符号どうしは−。数字はそのまま計算しよう。
+                    <span class="calc">(−3) × (−4) ＝ <span class="ans">12</span>　(−3) × (+4) ＝ <span class="ans">−12</span><br />
+                    (−12) ÷ (−3) ＝ <span class="ans">4</span>　(+12) ÷ (−3) ＝ <span class="ans">−4</span></span></span></li>
+                </ul>
+      `,
+      upgradeLead: ['ここから乗除の計算が混ざる。次に備えよう。', '残り5問。混合計算が来るぞ。最後の強化だ！'],
+      reviewTip: 'まずは「マイナスを引く＝プラスを足す」から。説明ページを見直そう。',
+      pauseTip: 'ひと息ついて、符号を思い出そう。マイナスを引く ＝ プラスを足す。同符号のかけ算は＋、異符号は−。'
+    },
+    {
+      // 旧「文字式の計算」の記録はこの前半ステージ（①②）へ引き継がれる
+      id: 'mojishiki', grade: 1, title: '文字式の計算①②', thinkInterval: 1.5,
+      tag: '中1数学 ・ 文字式の計算①②',
+      introTitle: '同じ仲間をまとめろ！',
+      desc: '同類項をまとめる基本ステージ。x同士、数字同士でまとめよう。',
+      gen: function (cc) { return genMoji(cc, '12'); },
+      studyHTML:
+        '<div class="numberline-box"><div class="example-line">例題：2x + 3 + 5x + 1 = <span class="ans">7x + 4</span></div></div>' +
+        '<ul class="points">' +
+        '<li><span class="num">1</span><span><b>xのついた項同士をまとめる（同類項）。</b>係数だけを計算して、xはそのまま付ける。' +
+        '<span class="calc">3x + 5x ＝ <span class="ans">8x</span><br />' + MINUS + '4x + 9x ＝ <span class="ans">5x</span>　2x ' + MINUS + ' 7x ＝ <span class="ans">' + MINUS + '5x</span></span></span></li>' +
+        '<li><span class="num">2</span><span><b>xと数字はまとめられない。</b>x同士、数字同士で別々にまとめよう。' +
+        '<span class="calc">2x + 3 + 5x + 1 ＝ (2x + 5x) + (3 + 1) ＝ <span class="ans">7x + 4</span><br />' +
+        '6x ' + MINUS + ' 2 ' + MINUS + ' 4x + 5 ＝ <span class="ans">2x + 3</span></span></span></li>' +
+        '</ul>',
+      upgradeLead: ['ここからxと数字の両方をまとめる問題が来る。次に備えよう。', '残り5問。xと数字をまとめる問題でボス戦へ突入する。最後の強化だ！'],
+      reviewTip: 'まずは「x同士、数字同士」を思い出そう。説明ページを見直そう。',
+      pauseTip: 'ひと息ついて、ポイントを思い出そう。x同士、数字同士でまとめる。xと数字はまとめられない。'
+    },
+    {
+      id: 'mojishiki3', grade: 1, title: '文字式の計算③', thinkInterval: 1.5,
+      tag: '中1数学 ・ 文字式の計算③',
+      introTitle: '分配法則でかっこを外せ！',
+      desc: '分配法則でかっこを外すステージ。最初の5問は①②の復習からスタート。',
+      gen: function (cc) { return genMoji(cc, '3'); },
+      studyHTML:
+        '<div class="numberline-box"><div class="example-line">例題：3(x + 2) = <span class="ans">3x + 6</span></div></div>' +
+        '<p class="lead">最初の5問は①②（同類項）の復習問題。6問目から分配法則の問題が出るよ。</p>' +
+        '<ul class="points">' +
+        '<li><span class="num">3</span><span><b>かっこは分配法則で外す。</b>外の数を、中の両方にかける。マイナスのときは符号に注意！' +
+        '<span class="calc">3(x + 2) ＝ 3x + 6 ＝ <span class="ans">3x + 6</span><br />' +
+        '(' + MINUS + '2)(x ' + MINUS + ' 4) ＝ ' + MINUS + '2x + 8 ＝ <span class="ans">' + MINUS + '2x + 8</span></span></span></li>' +
+        '</ul>',
+      upgradeLead: ['復習はここまで。ここから分配法則でかっこを外す問題が来る。次に備えよう。', '残り5問。分配法則の問題でボス戦へ突入する。最後の強化だ！'],
+      reviewTip: 'まずは「外の数を、中の両方にかける」を思い出そう。説明ページを見直そう。',
+      pauseTip: 'ひと息ついて、ポイントを思い出そう。かっこは分配法則で外す。外の数を中の両方にかける。'
+    },
+    {
+      // 旧「一次方程式」の記録はこの前半ステージ（①②）へ引き継がれる
+      id: 'houteishiki', grade: 1, title: '一次方程式①②', thinkInterval: 2.0,
+      tag: '中1数学 ・ 一次方程式①②',
+      introTitle: 'xを求めて撃ち落とせ！',
+      desc: '移項と割り算の基本ステージ。符号の変化がカギ。',
+      gen: function (cc) { return genHouteishiki(cc, '12'); },
+      studyHTML:
+        '<div class="numberline-box"><div class="example-line">例題：2x + 3 = 11　→　<span class="ans">x = 4</span></div></div>' +
+        '<ul class="points">' +
+        '<li><span class="num">1</span><span><b>移項すると符号が変わる。</b>数字を右辺へ移して、xだけを左辺に残そう。' +
+        '<span class="calc">x + 5 = 12　→　x = 12 ' + MINUS + ' 5 ＝ <span class="ans">7</span><br />' +
+        'x ' + MINUS + ' 3 = 8　→　x = 8 + 3 ＝ <span class="ans">11</span></span></span></li>' +
+        '<li><span class="num">2</span><span><b>xの係数は、両辺を割って消す。</b>移項のあとに割るのが順番。' +
+        '<span class="calc">3x = 15　→　x = 15 ÷ 3 ＝ <span class="ans">5</span><br />' +
+        '2x + 3 = 11　→　2x = 8　→　x ＝ <span class="ans">4</span></span></span></li>' +
+        '</ul>',
+      upgradeLead: ['ここから移項と割り算の両方が必要になる。次に備えよう。', '残り5問。移項と割り算の問題でボス戦へ突入する。最後の強化だ！'],
+      reviewTip: 'まずは「移項すると符号が変わる」を思い出そう。説明ページを見直そう。',
+      pauseTip: 'ひと息ついて、ポイントを思い出そう。移項すると符号が変わる。xの係数は両辺を割って消す。'
+    },
+    {
+      id: 'houteishiki34', grade: 1, title: '一次方程式③④', thinkInterval: 2.0,
+      tag: '中1数学 ・ 一次方程式③④',
+      introTitle: 'xを集めて撃ち落とせ！',
+      desc: '両辺にxのある方程式とかっこ、先に両辺を割る工夫に挑戦するステージ。',
+      gen: function (cc) { return genHouteishiki(cc, '34'); },
+      studyHTML:
+        '<div class="numberline-box"><div class="example-line">例題：2(x + 3) = x + 8　→　<span class="ans">x = 2</span></div></div>' +
+        '<ul class="points">' +
+        '<li><span class="num">3</span><span><b>両辺にxがあるときは、移項してxを集める。</b>xの項と数字を分けて集めよう。右辺のxの係数のほうが大きいときは、xを右辺に集めると係数が負にならなくて楽だよ。かっこがあるときは、まず分配法則でかっこを外してから移項しよう。' +
+        '<span class="calc">5x ' + MINUS + ' 7 = 3x + 9　→　5x ' + MINUS + ' 3x = 9 + 7　→　2x = 16　→　x ＝ <span class="ans">8</span><br />' +
+        '3x + 5 = 7x ' + MINUS + ' 11　→　5 + 11 = 7x ' + MINUS + ' 3x　→　16 = 4x　→　x ＝ <span class="ans">4</span><br />' +
+        '2(x + 3) = x + 8　→　2x + 6 = x + 8　→　2x ' + MINUS + ' x = 8 ' + MINUS + ' 6　→　x ＝ <span class="ans">2</span></span></span></li>' +
+        '<li><span class="num">4</span><span><b>最初に両辺を同じ数で割ると簡単になることもある。</b>すべての項が同じ数で割れるときは、先に割って数字を小さくしよう。' +
+        '<span class="calc">2(x + 3) = 14　→　両辺を2で割る　→　x + 3 = 7　→　x ＝ <span class="ans">4</span></span></span></li>' +
+        '</ul>',
+      upgradeLead: ['ここからかっこを外す問題や、先に両辺を割る問題も混ざってくる。次に備えよう。', '残り5問。両辺にxのある問題でボス戦へ突入する。最後の強化だ！'],
+      reviewTip: 'まずは「両辺にxがあるときは、移項してxを集める」を思い出そう。説明ページを見直そう。',
+      pauseTip: 'ひと息ついて、ポイントを思い出そう。両辺にxがあるときは移項して集める。割れるときは先に両辺を割る。'
+    }
+  ];
+  var currentTheme = THEMES[0];
+  function themeById(id) {
+    for (var i = 0; i < THEMES.length; i++) if (THEMES[i].id === id) return THEMES[i];
+    return null;
+  }
+  // テーマ解放制：最初のテーマは解放済み。前のテーマを1回でもクリアしたら次が解放され、
+  // 解放後は自由に選択できる。既存記録で既に挑戦・クリア済みのテーマも解放済みとして扱う
+  function isThemeUnlocked(theme) {
+    if (TEST_MODE_UNLOCK_ALL) return true;
+    var idx = THEMES.indexOf(theme);
+    if (idx <= 0) return true;
+    var r = getRecord(theme.id);
+    if (r.attempts > 0 || r.clears > 0) return true;
+    return getRecord(THEMES[idx - 1].id).clears > 0;
+  }
+  // おすすめ順で最初の未クリアテーマ（「次はこれ！」の対象）
+  function nextRecommendedTheme() {
+    for (var i = 0; i < THEMES.length; i++) {
+      if (!getRecord(THEMES[i].id).clears) return THEMES[i];
+    }
+    return null;
+  }
+
+  var recentTexts = [];
+  function generateQuestion(correctCount) {
+    // ボス連戦とハードモードでは各テーマの後半難度（ボス戦相当）の問題を出す。
+    // 文字式③は分配のみ、というようにステージ範囲の後半だけが出る
+    var genCount = ((typeof mode !== 'undefined' && mode === 'bossRush') ||
+      (typeof hardMode !== 'undefined' && hardMode)) ? 12 : correctCount;
+    var tier = genCount < 5 ? 1 : (genCount < 10 ? 2 : 3);
+    var q = null;
+    for (var attempt = 0; attempt < 24; attempt++) {
+      q = currentTheme.gen(genCount);
+      if (recentTexts.indexOf(currentTheme.id + ':' + q.text) === -1) break;
+    }
+    recentTexts.push(currentTheme.id + ':' + q.text);
+    if (recentTexts.length > 8) recentTexts.shift();
+    q.tier = tier;
+    q.isRevenge = false;
+    q.mistakeMade = false;
+    return q;
+  }
+
+  /* ================= 記録管理（localStorage） ================= */
+  var STORAGE_KEY = 'math-shooting-records-v1';
+  var storageOK = true;
+  var records = { version: 1, themes: {}, bossRush: null };
+  function emptyRecord() {
+    return { bestScore: 0, stars: 0, clears: 0, attempts: 0, bestAccuracy: 0, maxCombo: 0, bestReach: 0, lastPlayed: null };
+  }
+  function sanitizeRecord(r, maxReach) {
+    var e = emptyRecord();
+    if (!r || typeof r !== 'object') return e;
+    ['bestScore', 'stars', 'clears', 'attempts', 'maxCombo', 'bestReach'].forEach(function (k) {
+      if (typeof r[k] === 'number' && isFinite(r[k]) && r[k] > 0) e[k] = Math.floor(r[k]);
+    });
+    if (typeof r.bestAccuracy === 'number' && isFinite(r.bestAccuracy)) {
+      e.bestAccuracy = clamp(r.bestAccuracy, 0, 1);
+    }
+    e.stars = Math.min(3, e.stars);
+    e.bestReach = Math.min(maxReach || 15, e.bestReach);
+    if (typeof r.lastPlayed === 'string') e.lastPlayed = r.lastPlayed;
+    return e;
+  }
+  function loadRecords() {
+    try {
+      var raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && parsed.version === 1 && parsed.themes) {
+          THEMES.forEach(function (t) {
+            if (parsed.themes[t.id]) records.themes[t.id] = sanitizeRecord(parsed.themes[t.id], 999);
+          });
+          if (parsed.bossRush) records.bossRush = sanitizeRecord(parsed.bossRush, 99);
+        }
+      }
+    } catch (err) {
+      storageOK = false; // メモリ内保持にフォールバック
+    }
+  }
+  function saveRecords() {
+    if (!storageOK) return;
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    } catch (err) {
+      storageOK = false;
+      updateStorageNote();
+    }
+  }
+  function getRecord(id) {
+    if (!records.themes[id]) records.themes[id] = emptyRecord();
+    return records.themes[id];
+  }
+  function getBossRushRecord() {
+    if (!records.bossRush) records.bossRush = emptyRecord();
+    return records.bossRush;
+  }
+  // ボス連戦の対象：クリア済みテーマのボスだけ（おすすめ順）。
+  // テストモード（TEST_MODE_UNLOCK_ALL）のときだけ全ステージのボスが対象になる
+  function clearedThemes() {
+    return THEMES.filter(function (t) { return getRecord(t.id).clears > 0; });
+  }
+  function bossRushThemes() {
+    return TEST_MODE_UNLOCK_ALL ? THEMES.slice() : clearedThemes();
+  }
+  function updateStorageNote() {
+    var note = document.getElementById('storageNote');
+    if (note && !storageOK) {
+      note.textContent = 'この環境では記録を保存できないため、ページを開いている間だけ記録を保持します。';
+    }
+  }
+  loadRecords();
+
+  /* ================= テーマ選択ホーム ================= */
+  var selectedGrade = 1;
+  function starsHTML(n) {
+    var out = '';
+    for (var i = 0; i < 3; i++) out += i < n ? '★' : '<span class="off">★</span>';
+    return out;
+  }
+  function renderHome() {
+    var clearedCount = 0, totalStars = 0, totalBest = 0;
+    THEMES.forEach(function (t) {
+      var r = getRecord(t.id);
+      if (r.clears > 0) clearedCount++;
+      totalStars += r.stars;
+      totalBest += r.bestScore;
+    });
+    $('homeSummary').innerHTML =
+      '<span>クリア ' + clearedCount + ' / ' + THEMES.length + ' ステージ</span>' +
+      '<span>★ ' + totalStars + ' / ' + (THEMES.length * 3) + '</span>' +
+      '<span>ベスト合計 ' + totalBest.toLocaleString('ja-JP') + ' 点</span>';
+    var testModeNotice = $('testModeNotice');
+    testModeNotice.hidden = !TEST_MODE_UNLOCK_ALL;
+    if (TEST_MODE_UNLOCK_ALL) {
+      testModeNotice.textContent =
+        'テストモード：全ステージとボス連戦（全' + THEMES.length + 'ボス）を解放中です。';
+    }
+    var tabs = $('gradeTabs').querySelectorAll('.grade-tab');
+    tabs.forEach(function (tab) {
+      tab.setAttribute('aria-selected', String(Number(tab.getAttribute('data-grade')) === selectedGrade));
+    });
+    var list = $('themeList');
+    list.innerHTML = '';
+    var gradeThemes = THEMES.filter(function (t) { return t.grade === selectedGrade; });
+    var recommended = nextRecommendedTheme();
+    gradeThemes.forEach(function (t) {
+      var r = getRecord(t.id);
+      var unlocked = isThemeUnlocked(t);
+      var card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'theme-card' + (unlocked ? '' : ' locked');
+      if (!unlocked) {
+        card.disabled = true;
+        card.setAttribute('aria-disabled', 'true');
+      }
+      var badges = '';
+      if (!unlocked) badges += '<span class="badge-lock">未解放</span>';
+      if (r.clears > 0) badges += '<span class="badge-clear">CLEAR</span>';
+      if (unlocked && recommended && recommended.id === t.id) badges += '<span class="badge-next">次はこれ！</span>';
+      if (unlocked && r.attempts === 0) badges += '<span class="badge-new">NEW</span>';
+      var stats;
+      if (!unlocked) {
+        var prevTheme = THEMES[THEMES.indexOf(t) - 1];
+        stats = '前のテーマをクリアで解放' + (prevTheme ? '（「' + escapeHtml(prevTheme.title) + '」を1回クリアしよう）' : '');
+      } else if (r.attempts === 0) {
+        stats = 'まだプレイしていないよ。ボス撃破でクリア→ハードモード！';
+      } else {
+        stats = 'BEST <b>' + r.bestScore.toLocaleString('ja-JP') + '</b> 点　最高正解率 <b>' +
+          Math.round(r.bestAccuracy * 100) + '%</b>';
+        if (r.clears === 0) stats += '　最高到達 <b>' + r.bestReach + ' / 15</b> 問';
+        else stats += '　最高到達 <b>★' + Math.max(r.bestReach, 15) + '問</b>';
+        if (r.lastPlayed) stats += '　最終プレイ ' + escapeHtml(r.lastPlayed);
+      }
+      card.innerHTML =
+        '<span class="theme-card-top"><span class="theme-card-name"></span>' +
+        '<span class="theme-card-stars" aria-label="星' + r.stars + 'つ">' + starsHTML(r.stars) + '</span>' + badges + '</span>' +
+        '<span class="theme-card-desc"></span>' +
+        '<span class="theme-card-stats">' + stats + '</span>';
+      card.querySelector('.theme-card-name').textContent = t.title;
+      card.querySelector('.theme-card-desc').textContent = t.desc;
+      if (unlocked) card.addEventListener('click', function () { ensureAudio(); openIntro(t); });
+      list.appendChild(card);
+    });
+    if (selectedGrade === 1) {
+      var rushThemes = bossRushThemes();
+      var rushRec = getBossRushRecord();
+      var rushCard = document.createElement('button');
+      rushCard.type = 'button';
+      var rushUnlocked = rushThemes.length > 0;
+      rushCard.className = 'theme-card' + (rushUnlocked ? '' : ' locked');
+      if (!rushUnlocked) {
+        rushCard.disabled = true;
+        rushCard.setAttribute('aria-disabled', 'true');
+      }
+      var rushBadges = '';
+      if (!rushUnlocked) rushBadges += '<span class="badge-lock">未解放</span>';
+      if (rushRec.clears > 0) rushBadges += '<span class="badge-clear">CLEAR</span>';
+      if (rushUnlocked && rushRec.attempts === 0) rushBadges += '<span class="badge-new">NEW</span>';
+      var rushDesc = rushUnlocked
+        ? (TEST_MODE_UNLOCK_ALL ? '全' + rushThemes.length + 'ステージのボスと連戦！ 対象：' : 'クリアしたテーマのボスと連戦！ 対象：') +
+          rushThemes.map(function (t) { return '「' + t.title + '」'; }).join('') + 'のボス（各HP3）'
+        : 'テーマを1つでもクリアすると解放されるよ。クリアしたテーマのボスだけと連戦できる特別ステージ。';
+      var rushStats;
+      if (!rushUnlocked) {
+        rushStats = 'まずはテーマを1つクリアしよう';
+      } else if (rushRec.attempts === 0) {
+        rushStats = 'ボス' + rushThemes.length + '体を倒し切ればクリア！ 倒すごとに強化が選べるよ。';
+      } else {
+        rushStats = 'BEST <b>' + rushRec.bestScore.toLocaleString('ja-JP') + '</b> 点　最高正解率 <b>' +
+          Math.round(rushRec.bestAccuracy * 100) + '%</b>';
+        if (rushRec.clears === 0) rushStats += '　最高到達 <b>' + rushRec.bestReach + ' / ' + (rushThemes.length * 3) + '</b> 問';
+        else rushStats += '　最高到達 <b>★' + rushRec.bestReach + '問</b>';
+        if (rushRec.lastPlayed) rushStats += '　最終プレイ ' + escapeHtml(rushRec.lastPlayed);
+      }
+      rushCard.innerHTML =
+        '<span class="theme-card-top"><span class="theme-card-name">ボス連戦</span>' +
+        '<span class="theme-card-stars" aria-label="星' + rushRec.stars + 'つ">' + starsHTML(rushRec.stars) + '</span>' + rushBadges + '</span>' +
+        '<span class="theme-card-desc"></span>' +
+        '<span class="theme-card-stats">' + rushStats + '</span>';
+      rushCard.querySelector('.theme-card-desc').textContent = rushDesc;
+      if (rushUnlocked) rushCard.addEventListener('click', function () { ensureAudio(); openBossRushIntro(); });
+      list.appendChild(rushCard);
+    }
+    var soon = $('comingSoon');
+    if (gradeThemes.length === 0) {
+      soon.hidden = false;
+      soon.textContent = '中' + selectedGrade + 'のテーマは準備中。まずは中1のテーマを制覇しよう！';
+    } else {
+      soon.hidden = true;
+    }
+    updateStorageNote();
+  }
+  function setRecordMsg(msg, isError) {
+    var el = $('recordMsg');
+    el.textContent = msg;
+    el.className = isError ? 'error' : '';
+  }
+  /* ================= 状態 ================= */
+  var W = 480, H = 720;           // 論理座標
+  var LINE_Y = 600;               // 自陣ライン
+  var PLAYER_Y = 652;
+  var GOAL = 15; // 通常15問。ボス連戦では対象ボス数×3
+
+  var state = 'home'; // home / intro / thinking（考え中）/ playing / transition / upgrade / paused / result
+  var mode = 'theme'; // theme（通常）/ bossRush（ボス連戦）
+  var bossRushQueue = []; // 連戦対象テーマ（クリア済みのみ）
+  var bossRushIndex = 0;  // 現在戦っているボスの番号（0始まり）
+  var hardMode = false; // ボス撃破後のエンドレス（考え中なし・敵と敵弾1.5倍・ボスなし）
+  var bossClearLife = null; // ボス撃破時点のライフ（残りライフの星判定用）
+  var clearAccuracy = null; // ボス撃破時点の正解率（星判定用）
+  var clearStarsEarned = 0; // ボス撃破時点で確定した星の数
+  var clearRecorded = false; // このプレイのクリアを記録済みか（二重計上防止）
+  var hardNewlyUnlocked = false; // ボス撃破で次テーマが新規解放されたか
+  var runPrevBestScore = 0; // プレイ開始前のベスト（NEW RECORD判定用）
+  var stateBeforePause = 'playing';
+  var time = 0;
+
+  var score, combo, maxCombo, life, correctCount;
+  var completedCount, firstTryCount, wrongShots, hitsTaken, lifeLost;
+  var bulletSpeed, bulletLevel, shieldCount;
+  var currentQ = null;
+  var enemies = [], bullets = [], enemyBullets = [], particles = [], floaters = [];
+  var revengeQueue = [];   // {q, dueIn, attempts}
+  var mistakes = {};       // text -> {text, answer, explain, count}
+  var transitionTimer = 0, transitionNext = null;
+  var shake = 0;
+  var enemyShootTimer = 2;
+  var clearEnemyBullets = false; // 被弾時に画面上の敵弾を消すフラグ
+
+  var player = { x: W / 2, cooldown: 0, jam: 0, jamMax: 0, invuln: 0, targetX: null };
+  var wrongThisQ = 0; // 今の問題で間違えた回数（ペナルティの段階用）
+  var reliefCancelledThisQ = false; // その問題で一度でも間違えたら救済（降下速度低下）は切れる
+
+  /* ボス戦（13〜15問目）：大きなボス機＋答えバッジ付き衛星4機。HP3で、
+     正解の衛星を撃つたびに1ダメージ。3回正解で撃破＝15問クリア */
+  var bossActive = false, bossHP = 3, bossMaxHP = 3;
+  var bossX = W / 2, bossY = 140, bossPhase = 0, bossAngle = 0, bossSway = 0;
+  var bossFlash = 0, bossAlpha = 1, bossDefeated = false;
+  // ボスは自動降下しないが、誤答ミスのたびに少し降下する（上限あり。
+  // 上限でも衛星バッジは自陣ラインより十分上にあり、突破でライフは減らない）。
+  // 降下位置はボスごとにリセットされる（enterBossIfNeeded / resetGame）
+  var bossDrop = 0;
+  var BOSS_DROP_STEP = 18, BOSS_DROP_MAX = 90;
+  // 衛星の攻撃：衛星がスロット順に1機ずつ、発射時点の自機位置を狙って単発を撃つ。
+  // 全体で約2秒間隔（HPが減るほど少し短い）。考え中フェーズでは撃たない
+  var satelliteShootTimer = 1.6;
+  var satelliteShootSlot = 0; // 次に撃つ衛星のスロット（0〜3）
+  var BOSS_START_Y = { seifu: 150, mojishiki: 112, mojishiki3: 108, houteishiki: 124, houteishiki34: 126 };
+  function bossStartY() { return BOSS_START_Y[currentTheme.id] || 140; }
+  function isBossQuestion() { return mode === 'bossRush' || (!hardMode && correctCount >= 12); }
+  function hardSpeedMul() { return hardMode ? 1.5 : 1; }
+  function bossColor() {
+    var colors = {
+      seifu: '#ff5d8f', mojishiki: '#b78bff', mojishiki3: '#ff8a5d',
+      houteishiki: '#4dd8ff', houteishiki34: '#52ffa8'
+    };
+    return colors[currentTheme.id] || '#ff5d8f';
+  }
+
+  /* スロー（ストック制）とヒント（ストック制） */
+  var HIT_R = 14;        // 自機コアの当たり判定半径
+  var SLOW_DURATION = 4; // スロー持続秒数
+  var SLOW_FACTOR = 0.35;
+  var slowStock = 1;     // スローの残り回数（開始時1回分）
+  var slowUsed = 0;
+  var slowTimer = 0;     // 残りスロー時間
+  var hintStock = 0;     // ヒントの残り回数（強化で入手）
+  var hintUsed = 0;
+  var enemyTime = 0;     // 敵アニメーション用の時間（スローで遅くなる）
+  var keys = { left: false, right: false, fire: false };
+  var fireHeld = false;
+  var fireQueued = false; // 短いタップでも1発は撃てるように保持
+  var fireSuppressUntilRelease = false; // スタートに使った押下では弾を発射しない
+  // 考え中フェーズ：敵がテーマ別の間隔（正負1.0秒・文字式1.5秒・一次方程式2.0秒）で
+  // 1機ずつ出現し、全機そろったら自動スタート。発射キーでいつでも前倒しできる
+  var thinkingTimer = 0, revealCount = 0, revealOrder = [];
+  var revealTimes = [0.6, 1.6, 2.6, 3.6];
+  var thinkingAutoStart = 4.0;
+
+  /* ================= DOM ================= */
+  function $(id) { return document.getElementById(id); }
+  var canvas = $('game'), ctx = canvas.getContext('2d');
+  var stage = $('stage');
+  var scoreValue = $('scoreValue'), comboValue = $('comboValue'), lifeValue = $('lifeValue');
+  var progressFill = $('progressFill'), progressText = $('progressText'), progressBar = $('progressBar');
+  var progressLabel = $('progressLabel');
+  var qLabel = $('qLabel'), problemText = $('problemText');
+  var toast = $('toast'), fireBtn = $('fireBtn'), slowBtn = $('slowBtn'), hintBtn = $('hintBtn');
+  var thinkingBanner = $('thinkingBanner');
+  var stockSlow = $('stockSlow'), stockHint = $('stockHint'), stockShield = $('stockShield');
+  var homeOverlay = $('homeOverlay');
+  var introOverlay = $('introOverlay'), upgradeOverlay = $('upgradeOverlay');
+  var pauseOverlay = $('pauseOverlay'), resultOverlay = $('resultOverlay');
+  var toastTimer = null;
+
+  /* プレイ画面ボタンの自動フェード：半透過で表示し、操作可能になってから
+     約5秒で消える。画面タッチ／クリック・マウス移動で再表示される。
+     考え中フェーズ（スタート表示）とオーバーレイ画面では消えない。
+     キーボード操作はフェード中も常時有効。
+     操作方法ガイドの文字だけは別扱い：ゲーム開始後、プレイ中（playing /
+     transition）の累計約5秒で消え、その後はタッチ／クリック／マウス移動でも
+     再表示しない（次のゲーム開始時にだけ再び表示される） */
+  var CONTROLS_FADE_SEC = 5;
+  var controlsTimer = CONTROLS_FADE_SEC;
+  var controlsFaded = false;
+  var guideTimer = CONTROLS_FADE_SEC;
+  var guideFaded = false;
+  function showPlayControls() {
+    // ボタンだけ再表示する。ガイド文字（guide-faded）には触れない
+    controlsTimer = CONTROLS_FADE_SEC;
+    if (controlsFaded) {
+      controlsFaded = false;
+      document.body.classList.remove('controls-faded');
+    }
+  }
+  function resetControlsGuide() {
+    guideTimer = CONTROLS_FADE_SEC;
+    guideFaded = false;
+    document.body.classList.remove('guide-faded');
+    showPlayControls();
+  }
+  function updateControlsFade(dt) {
+    var inPlay = state === 'thinking' || state === 'playing' || state === 'transition';
+    document.body.classList.toggle('play-ui', inPlay);
+    if (state === 'playing' || state === 'transition') {
+      if (!controlsFaded) {
+        controlsTimer -= dt;
+        if (controlsTimer <= 0) {
+          controlsFaded = true;
+          document.body.classList.add('controls-faded');
+        }
+      }
+      if (!guideFaded) {
+        guideTimer -= dt;
+        if (guideTimer <= 0) {
+          guideFaded = true;
+          document.body.classList.add('guide-faded');
+        }
+      }
+    } else {
+      // 考え中はスタート表示を消さず、ボタンタイマーは開始（playing）から数える。
+      // 一時停止・強化・結果・ホーム等でもボタンを消さず、復帰後あらためて5秒数える。
+      // ガイドは一度消えたらこのゲーム中は再表示せず、消える前なら残り時間を保持する
+      showPlayControls();
+    }
+  }
+
+  function showToast(msg, kind, ms) {
+    toast.textContent = msg;
+    toast.className = 'show ' + (kind || 'info');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.className = ''; }, ms || 1400);
+  }
+
+  var lastStockKey = '';
+  function updateStockHUD() {
+    var slowText = slowTimer > 0 ? 'スロー中 <b>あと' + slowTimer.toFixed(1) + '秒</b>'
+      : 'スロー <b>×' + slowStock + '</b>';
+    var key = slowText + '|' + hintStock + '|' + shieldCount;
+    if (key === lastStockKey) return;
+    lastStockKey = key;
+    stockSlow.innerHTML = slowText;
+    stockSlow.classList.toggle('active', slowTimer > 0);
+    stockSlow.classList.toggle('ready', slowTimer <= 0 && slowStock > 0);
+    stockHint.innerHTML = 'ヒント <b>×' + hintStock + '</b>';
+    stockHint.classList.toggle('ready', hintStock > 0);
+    stockShield.innerHTML = 'シールド <b>×' + shieldCount + '</b>';
+    stockShield.classList.toggle('ready', shieldCount > 0);
+  }
+
+  function updateHUD() {
+    scoreValue.textContent = score.toLocaleString('ja-JP');
+    if (combo >= 2) {
+      comboValue.textContent = combo + ' ×' + comboMultiplier().toFixed(1);
+    } else if (combo === 1) {
+      comboValue.textContent = '1';
+    } else {
+      comboValue.textContent = '—';
+    }
+    var hearts = '';
+    var maxHearts = Math.max(3, life);
+    for (var i = 0; i < maxHearts; i++) {
+      hearts += i < life ? '♥' : '<span class="lost">♥</span>';
+    }
+    if (shieldCount > 0) hearts += ' ◆' + shieldCount;
+    lifeValue.innerHTML = hearts;
+    lifeValue.setAttribute('aria-label', 'ライフ' + life + (shieldCount > 0 ? '、シールド' + shieldCount : ''));
+    if (hardMode) {
+      var intoCycle = correctCount % 5;
+      var cycleNow = intoCycle === 0 && correctCount > 15 ? 5 : intoCycle;
+      progressLabel.textContent = 'ハードモード';
+      progressFill.style.width = (cycleNow / 5 * 100) + '%';
+      progressText.textContent = '正解 ' + correctCount + '問';
+      progressBar.setAttribute('aria-valuemax', '5');
+      progressBar.setAttribute('aria-valuenow', String(cycleNow));
+    } else {
+      progressLabel.textContent = 'クリアまで';
+      progressFill.style.width = (correctCount / GOAL * 100) + '%';
+      progressText.textContent = '正解 ' + correctCount + ' / ' + GOAL;
+      progressBar.setAttribute('aria-valuemax', String(GOAL));
+      progressBar.setAttribute('aria-valuenow', String(correctCount));
+    }
+    updateStockHUD();
+  }
+
+  function comboMultiplier() {
+    return Math.min(3, 1 + Math.max(0, combo - 1) * 0.2);
+  }
+
+  function setProblemDisplay(reveal) {
+    if (!currentQ) return;
+    var tierName = bossActive ? 'ボス戦（HP ' + bossHP + ' / ' + bossMaxHP + '）' :
+      currentQ.isRevenge ? '復讐ボス' :
+      (currentTheme.id === 'seifu'
+        ? (currentQ.kind === '混合' ? '混合計算' : currentQ.kind + 'の計算')
+        : currentQ.kind);
+    qLabel.innerHTML = (hardMode ? '<span id="hardBadge">HARD MODE</span>' : '') + (mode === 'bossRush'
+        ? 'ボス連戦 ' + (bossRushIndex + 1) + ' / ' + bossRushQueue.length + '体目「' + currentTheme.title + '」・' + tierName
+        : '中' + currentTheme.grade + '数学「' + currentTheme.title + '」・' + tierName) +
+      (currentQ.isRevenge ? '<span id="revengeBadge">復讐ボス！</span>' : '');
+    if (reveal) {
+      problemText.innerHTML = escapeHtml(currentQ.reveal || (currentQ.text + ' = ' + currentQ.answer));
+    } else {
+      var prompt = currentQ.prompt || (currentQ.text + ' = ?');
+      problemText.innerHTML = escapeHtml(prompt).replace(/\?$/, '<span class="qmark">?</span>');
+    }
+  }
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  /* ================= ゲーム進行 ================= */
+  function resetGame() {
+    score = 0; combo = 0; maxCombo = 0; life = 3; correctCount = 0;
+    completedCount = 0; firstTryCount = 0; wrongShots = 0; hitsTaken = 0; lifeLost = 0;
+    bulletSpeed = 640; bulletLevel = 0; shieldCount = 0;
+    enemies = []; bullets = []; enemyBullets = []; particles = []; floaters = [];
+    revengeQueue = []; mistakes = {}; recentTexts = [];
+    player.x = W / 2; player.cooldown = 0; player.jam = 0; player.jamMax = 0; player.invuln = 0; player.targetX = null;
+    wrongThisQ = 0;
+    reliefCancelledThisQ = false;
+    hardMode = false; bossClearLife = null; clearAccuracy = null;
+    clearStarsEarned = 0; clearRecorded = false; hardNewlyUnlocked = false;
+    bossActive = false; bossHP = bossMaxHP; bossDefeated = false;
+    bossAlpha = 1; bossFlash = 0; bossPhase = 0; bossAngle = 0; bossSway = 0; bossDrop = 0;
+    satelliteShootTimer = 1.6; satelliteShootSlot = 0;
+    slowStock = 1; slowUsed = 0; slowTimer = 0; enemyTime = 0;
+    hintStock = 0; hintUsed = 0;
+    shake = 0;
+    updateHUD();
+  }
+
+  function startGame() {
+    ensureAudio();
+    if (mode === 'bossRush') {
+      bossRushQueue = bossRushThemes();
+      if (bossRushQueue.length === 0) { goHome(); return; }
+      bossRushIndex = 0;
+      currentTheme = bossRushQueue[0];
+      GOAL = bossRushQueue.length * 3;
+    } else {
+      GOAL = 15;
+    }
+    recordHardProgressIfNeeded(); // ハード中にやり直してもクリアと到達問数は残す
+    resetGame();
+    runPrevBestScore = mode === 'bossRush' ? getBossRushRecord().bestScore : getRecord(currentTheme.id).bestScore;
+    resetControlsGuide();
+    if (mode === 'bossRush') getBossRushRecord().attempts++;
+    else getRecord(currentTheme.id).attempts++;
+    saveRecords();
+    homeOverlay.hidden = true;
+    introOverlay.hidden = true;
+    resultOverlay.hidden = true;
+    pauseOverlay.hidden = true;
+    upgradeOverlay.hidden = true;
+    state = 'playing';
+    spawnQuestion();
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  }
+
+  function lifeSpeedFactor() {
+    // 救済措置：ライフが少ないほど敵の降下速度を遅くする（左右速度は変えない）。
+    // ただし、その問題で一度でも間違った敵を撃ったら、その問題の間は通常速度に戻る
+    // （乱射でクリアできないようにするため。次の問題では再び救済が効く）
+    if (reliefCancelledThisQ) return 1;
+    if (life >= 3) return 1;
+    if (life === 2) return 0.85;
+    return 0.7;
+  }
+  function enemySpeed() {
+    // 序盤ほど降下を遅くして考える時間を確保し、進むにつれて従来程度の速さへ近づける
+    var base = currentQ && currentQ.tier === 1 ? 11 : currentQ && currentQ.tier === 2 ? 15 : 20;
+    // ハードでは進行による加速をボス撃破時点（正解15）で止め、通常の1.5倍にする
+    var speed = base + Math.min(correctCount, 15) * 1.0;
+    if (currentQ && currentQ.isRevenge) speed *= 0.85;
+    speed *= lifeSpeedFactor();
+    return speed * hardSpeedMul();
+  }
+
+  // ひし形軌道のずれ：上→右→下→左の頂点を直線で結んで1周する
+  function diamondOffset(p) {
+    var verts = [[0, -40], [62, 0], [0, 40], [-62, 0]];
+    var seg = (p - Math.floor(p)) * 4;
+    var i = Math.floor(seg) % 4;
+    var f = seg - Math.floor(seg);
+    var a = verts[i], b = verts[(i + 1) % 4];
+    return { x: a[0] + (b[0] - a[0]) * f, y: a[1] + (b[1] - a[1]) * f };
+  }
+
+  /* ================= ボス戦 ================= */
+  // ミスするたび、その問題の間だけ衛星の動きが速くなる（上限+75%）
+  function bossSpeedMul() { return Math.min(1.75, 1 + wrongThisQ * 0.25); }
+
+  // ボス本体は全ステージで左右に往復移動し、衛星パターンは移動するボス中心に
+  // 追従する。振幅はパターンの横幅に応じて調整してある（衛星の広がりが大きい
+  // パターンほどボスの振幅は小さめ）。衛星バッジが画面内に収まることと、
+  // バッジ同士の重なりが交差の瞬間だけであることは数値シミュレーションで確認済み
+  function syncBossX() {
+    if (currentTheme.id === 'mojishiki') {
+      // 追従パターン：ボス自体が大きく往復し、衛星が遅れてついてくる
+      bossX = W / 2 + Math.sin(bossPhase) * 128;
+    } else if (currentTheme.id === 'houteishiki') {
+      bossX = W / 2 + Math.sin(bossSway) * 48;
+    } else if (currentTheme.id === 'mojishiki3') {
+      bossX = W / 2 + Math.sin(bossSway) * 72;
+    } else if (currentTheme.id === 'houteishiki34') {
+      bossX = W / 2 + Math.sin(bossSway) * 38;
+    } else {
+      bossX = W / 2 + Math.sin(bossSway) * 72;
+    }
+  }
+
+  // ステージごとの衛星パターン。どのパターンでも衛星同士が重なり続けないよう
+  // 位相・間隔・高さをずらしてある（交差する瞬間の短い重なりはある）。
+  // バッジが画面内に収まること・重なりが続かないことは数値シミュレーションで確認済み
+  function layoutBossSatellites() {
+    enemies.forEach(function (e) {
+      var slot = e.bossSlot || 0;
+      if (currentTheme.id === 'seifu') {
+        // 回転パターン：ボスの周りを楕円軌道で回転（90度ずつ位相をずらす）
+        var ang = bossAngle + slot * Math.PI / 2;
+        e.x = bossX + Math.cos(ang) * 106;
+        e.y = bossY + Math.sin(ang) * 76;
+      } else if (currentTheme.id === 'mojishiki') {
+        // 追従パターン：ボスが左右に大きく動き、衛星は少し遅れて同じ軌跡をたどる
+        // （ボス中心からのずれとして表す）。高さは40pxずつずらすので、
+        // Xがそろってもバッジは重ならない
+        e.x = bossX + (Math.sin(bossPhase - 0.30 * (slot + 1)) - Math.sin(bossPhase)) * 128;
+        e.y = bossY + 74 + slot * 40;
+      } else if (currentTheme.id === 'mojishiki3') {
+        // 8の字パターン：衛星が8の字（リサージュ）に交差しながら回る。
+        // スロットごとに中心の高さを20pxずつずらすので、中央で交差しても
+        // バッジ同士が重なり続けることはない
+        var ang8 = bossPhase + slot * Math.PI / 2;
+        e.x = bossX + Math.sin(ang8) * 106;
+        e.y = bossY + 96 + Math.sin(ang8) * Math.cos(ang8) * 92 + (slot - 1.5) * 20;
+      } else if (currentTheme.id === 'houteishiki34') {
+        // 振り子パターン：4機が弧の上に並び、振り子のように左右へ振れる。
+        // 弧に沿った間隔（約87px）が保たれるのでバッジは重なり続けない
+        var theta = Math.sin(bossPhase) * 0.22;
+        var angP = theta + (slot - 1.5) * 0.47;
+        e.x = bossX + Math.sin(angP) * 200;
+        e.y = (bossY - 78) + Math.cos(angP) * 200;
+      } else {
+        // 放射パターン（一次方程式①②）：ボス中心から横方向・斜め方向へ
+        // 広がって戻る。縦の動きは弱め（外側は斜め上、内側は斜め下へ少しだけ）
+        // にして、横の動きで狙いにくくする。縮んだときは高さを交互に
+        // ずらす（±38px）ので、バッジ同士が重なり続けることはない
+        var ex = 0.5 + 0.5 * Math.sin(bossPhase); // 0=収縮 / 1=拡大
+        var u = slot - 1.5;                       // -1.5, -0.5, 0.5, 1.5
+        var spacing = 46 + 52 * ex;
+        var radialY = (Math.abs(u) > 1 ? -24 : 16) * ex;
+        var stagger = (slot % 2 === 0 ? -38 : 38) * (1 - ex * ex);
+        e.x = bossX + u * spacing;
+        e.y = bossY + 88 + radialY + stagger;
+      }
+      e.baseY = e.y;
+      e.centerX = e.x;
+    });
+  }
+
+  // ボス戦の1フレーム分：パターンの位相を進める。ボスは自動降下せず、
+  // 誤答ミスで降下した分（bossDrop）だけ下がった位置にとどまる。
+  // 衛星の移動速度は全ステージ共通で従来の約1.5倍。HPが減るほど少し速くなる
+  function updateBossFormation(eDt) {
+    var mul = bossSpeedMul() * (bossHP >= 3 ? 1 : bossHP === 2 ? 1.12 : 1.25);
+    if (currentTheme.id === 'seifu') {
+      bossSway += eDt * 0.9 * mul;
+      // 回転速度はボスHPが減るほど少し速くなる
+      var omega = bossHP >= 3 ? 0.93 : bossHP === 2 ? 1.14 : 1.35;
+      bossAngle += eDt * Math.min(1.73, omega * mul);
+    } else if (currentTheme.id === 'mojishiki') {
+      bossPhase += eDt * Math.min(1.28, 0.83 * mul);
+    } else if (currentTheme.id === 'mojishiki3') {
+      bossPhase += eDt * Math.min(1.75, 0.82 * mul);
+      bossSway += eDt * 0.95 * mul;
+    } else if (currentTheme.id === 'houteishiki34') {
+      bossPhase += eDt * Math.min(2.55, 1.5 * mul);
+      bossSway += eDt * 0.9 * mul;
+    } else {
+      bossPhase += eDt * Math.min(3.9, 2.4 * mul);
+      bossSway += eDt * 1.0 * mul;
+    }
+    syncBossX();
+    bossY = bossStartY() + bossDrop; // 自動降下なし。ミス降下分だけ下がる
+    layoutBossSatellites();
+  }
+
+  // 正解数が12に達したらボス戦フェーズへ（13〜15問目）。戻り値は「今回出現したか」
+  function enterBossIfNeeded() {
+    if (!isBossQuestion() || bossActive) return false;
+    bossActive = true;
+    bossHP = bossMaxHP;
+    bossDefeated = false;
+    bossDrop = 0; // 新しいボスは降下位置をリセットして上部から登場
+    bossY = bossStartY();
+    bossPhase = 0;
+    bossAngle = -Math.PI / 2;
+    bossSway = 0;
+    bossAlpha = 0;
+    bossFlash = 0;
+    syncBossX();
+    return true;
+  }
+
+  // ボスの攻撃：全ステージ共通で、発射した時点の自機の位置を中心に狙う扇形弾。
+  // 中心の弾は自機へまっすぐ飛ぶので、止まっていると当たる（動き続けてよける）。
+  // HPが減るほど方向数が増え、弾速と頻度も少し上がる。テーマごとの違いは
+  // 弾速と発射間隔でつける。考え中フェーズでは撃たない（update の thinking で止まる）
+  function fireBossPattern() {
+    if (enemyBullets.length > 18) return;
+    var ox = bossX, oy = bossY + 52;
+    var aim = Math.atan2((PLAYER_Y - 6) - oy, player.x - ox);
+    var baseSpeed = currentTheme.id === 'seifu' ? 238
+      : currentTheme.id === 'mojishiki' ? 202
+      : currentTheme.id === 'mojishiki3' ? 210
+      : currentTheme.id === 'houteishiki34' ? 198 : 192;
+    var speed = baseSpeed * (bossHP >= 3 ? 1 : bossHP === 2 ? 1.04 : 1.08);
+    var offsets = bossHP >= 3 ? [-0.17, 0, 0.17]
+      : bossHP === 2 ? [-0.26, 0, 0.26]
+      : [-0.34, -0.17, 0, 0.17, 0.34];
+    offsets.forEach(function (off) {
+      enemyBullets.push({
+        x: ox, y: oy,
+        vx: Math.cos(aim + off) * speed, vy: Math.sin(aim + off) * speed
+      });
+    });
+  }
+  // 衛星の攻撃：衛星がスロット順に1機ずつ、発射時点の自機位置を狙って単発を撃つ。
+  // 間隔は全体で約2秒（HPが減るほど少し短い）。ヒントで消えた衛星は飛ばす。
+  // 弾はオレンジ色で、ボスの扇弾と見分けられる
+  function satelliteShootInterval() {
+    return bossHP >= 3 ? 2.0 : bossHP === 2 ? 1.8 : 1.6;
+  }
+  function fireSatelliteShot() {
+    for (var n = 0; n < enemies.length; n++) {
+      var slot = (satelliteShootSlot + n) % 4;
+      var shooter = null;
+      enemies.forEach(function (e) { if (e.bossSlot === slot && e.alive) shooter = e; });
+      if (!shooter) continue;
+      satelliteShootSlot = (slot + 1) % 4;
+      var ox = shooter.x, oy = shooter.y + 34;
+      var aim = Math.atan2((PLAYER_Y - 6) - oy, player.x - ox);
+      var speed = bossHP >= 3 ? 188 : bossHP === 2 ? 193 : 198;
+      enemyBullets.push({
+        x: ox, y: oy,
+        vx: Math.cos(aim) * speed, vy: Math.sin(aim) * speed,
+        satellite: true
+      });
+      shooter.flash = Math.max(shooter.flash, 0.12);
+      return;
+    }
+  }
+  // 間違った衛星を撃ったときの反撃バースト：自機方向を中心とした扇形。
+  // 直後の通常攻撃・衛星射撃と重ならないよう、次弾までの間隔も少し空ける
+  function fireBossCounter() {
+    var ox = bossX, oy = bossY + 52;
+    var aim = Math.atan2((PLAYER_Y - 6) - oy, player.x - ox);
+    [-0.44, -0.22, 0, 0.22, 0.44].forEach(function (off) {
+      enemyBullets.push({
+        x: ox, y: oy,
+        vx: Math.cos(aim + off) * 185, vy: Math.sin(aim + off) * 185
+      });
+    });
+    enemyShootTimer = Math.max(enemyShootTimer, 1.0);
+    satelliteShootTimer = Math.max(satelliteShootTimer, 0.9);
+    bossFlash = Math.max(bossFlash, 0.3);
+  }
+  function bossShootInterval() {
+    var base = currentTheme.id === 'seifu' ? 1.55
+      : (currentTheme.id === 'mojishiki' || currentTheme.id === 'mojishiki3') ? 2.15
+      : currentTheme.id === 'houteishiki34' ? 2.35 : 2.45;
+    // HPが減るほど攻撃間隔が短くなる
+    return base * (bossHP >= 3 ? 1 : bossHP === 2 ? 0.9 : 0.8);
+  }
+
+  function spawnQuestion() {
+    var bossQ = isBossQuestion();
+    // 復讐キューのカウントダウン（ボス戦中は進めない）
+    var nextQ = null;
+    for (var i = 0; !bossQ && i < revengeQueue.length; i++) {
+      revengeQueue[i].dueIn--;
+      if (revengeQueue[i].dueIn <= 0 && !nextQ) {
+        nextQ = revengeQueue[i].q;
+        nextQ.isRevenge = true;
+        nextQ.mistakeMade = false;
+        nextQ.choices = shuffle(nextQ.choices);
+        revengeQueue.splice(i, 1);
+        break;
+      }
+    }
+    currentQ = nextQ || generateQuestion(correctCount);
+    var enteredBoss = enterBossIfNeeded();
+
+    var colors = ['#ff5d8f', '#ffb84d', '#b78bff', '#4dd8ff'];
+    var slots = shuffle([74, 178, 282, 386]);
+    // 高さは42pxずつずらす（答えバッジの高さ40pxより大きく、すれ違ってもバッジ同士が重ならない）。
+    // 下の敵ほど降下をわずかに速くして、高さの差が縮まらず保たれるようにする
+    var yOffsets = shuffle([0, 42, 84, 126]);
+    // 左右速度は個体ごとに差をつけ、初期方向は2機ずつ逆向きに混ぜる。
+    // 序盤はエリア（約364px）を6〜8秒で横切る速さで、進行につれて少しずつ速くなる
+    var hSpeeds = shuffle([46, 50, 55, 59]);
+    var hDirs = shuffle([1, 1, -1, -1]);
+    // 動きバリエーション：6問目（正解5）から1機がサイン波、11問目（正解10）から
+    // さらに1機がひし形軌道。どの敵が特殊かはランダム（正解の敵でもよい）
+    var patterns = ['normal', 'normal', 'normal', 'normal'];
+    var order = shuffle([0, 1, 2, 3]);
+    if (correctCount >= 5) patterns[order[0]] = 'sine';
+    if (correctCount >= 10) patterns[order[1]] = 'diamond';
+    // ボス戦では衛星スロット（軌道上の位置）をランダムに割り当てる
+    var bossSlots = shuffle([0, 1, 2, 3]);
+    if (bossQ) patterns = ['boss', 'boss', 'boss', 'boss'];
+    wrongThisQ = 0;
+    reliefCancelledThisQ = false; // 次の問題では救済が再び効く
+    enemies = currentQ.choices.map(function (value, idx) {
+      return {
+        value: value,
+        x: slots[idx],
+        y: 64 + yOffsets[idx],
+        baseY: 64 + yOffsets[idx],   // 降下する基準位置（波・ひし形はここからのずれ）
+        centerX: slots[idx],         // ひし形軌道の中心の横位置
+        pattern: patterns[idx],
+        bossSlot: bossSlots[idx],
+        patternT: Math.random() * 3.4,
+        w: 96, h: 68,
+        color: colors[idx],
+        phase: Math.random() * Math.PI * 2,
+        vx: hDirs[idx] * (hSpeeds[idx] + (Math.random() * 2 - 1)), // 左右速度 px/s
+        descendMul: 0.92 + (yOffsets[idx] / 126) * 0.16 + (Math.random() * 0.03 - 0.015),
+        speedMul: 1,
+        wrong: false,
+        alive: true,
+        revealed: false,
+        flash: 0,
+        alpha: 0,
+        scale: bossQ ? ((currentTheme.id === 'houteishiki' || currentTheme.id === 'houteishiki34') ? 0.85 : 0.88)
+          : currentQ.isRevenge ? 1.14 : 1
+      };
+    });
+    if (bossActive) {
+      bossY = bossStartY() + bossDrop;
+      syncBossX();
+      layoutBossSatellites();
+    }
+    bullets = [];
+    enemyBullets = [];
+    fireQueued = false;
+    // 考え中フェーズ開始：出現順はランダム。発射キーを押しっぱなしでも
+    // 勝手にスタート／発射しないよう、離すまで発射を抑制する
+    revealOrder = shuffle([0, 1, 2, 3]);
+    revealCount = 0;
+    thinkingTimer = 0;
+    var interval = currentTheme.thinkInterval || 1.0;
+    revealTimes = [0.6, 0.6 + interval, 0.6 + interval * 2, 0.6 + interval * 3];
+    thinkingAutoStart = revealTimes[3] + 0.4;
+    if (hardMode) {
+      // ハードモードは考え中フェーズなし：4機すぐ全て出現して動き出す
+      enemies.forEach(function (e) { e.revealed = true; e.alpha = 1; });
+      revealCount = enemies.length;
+      state = 'playing';
+    } else {
+      state = 'thinking';
+    }
+    player.targetX = null;
+    if (keys.fire || fireHeld) fireSuppressUntilRelease = true;
+    player.jam = 0;
+    player.jamMax = 0;
+    player.cooldown = Math.min(player.cooldown, 0.1);
+    enemyShootTimer = bossActive ? 1.1 : 1.4;
+    satelliteShootTimer = 1.6; // 衛星の初弾はスタート後（考え中は撃たない）
+    setProblemDisplay(false);
+    updateHUD();
+    if (enteredBoss) sfx.boss();
+    else if (currentQ.isRevenge) sfx.revenge();
+    if (enteredBoss) {
+      showToast(mode === 'bossRush'
+        ? (bossRushIndex + 1) + '体目のボス出現！「' + currentTheme.title + '」のボスだ！'
+        : 'ボス出現！ 正解の衛星を撃ってダメージを与えろ！', 'info', 2400);
+    } else if (currentQ.isRevenge) {
+      showToast('復讐ボス登場！ 前のミスを取り返せ！', 'info', 1800);
+    }
+  }
+
+  // 考え中フェーズ終了：残りの敵をすべて表示してゲーム開始。
+  // スタートに使った発射キーの押下では弾を発射しない（離してから撃てる）
+  function startBattle(manual) {
+    if (state !== 'thinking') return;
+    enemies.forEach(function (e) { e.revealed = true; e.alpha = 1; });
+    revealCount = enemies.length;
+    state = 'playing';
+    fireQueued = false;
+    if (manual || keys.fire || fireHeld) fireSuppressUntilRelease = true;
+    sfx.startBattle();
+  }
+
+  function recordMistake() {
+    var key = currentQ.text;
+    if (!mistakes[key]) {
+      mistakes[key] = { text: currentQ.text, answer: currentQ.answer, explain: currentQ.explain, reveal: currentQ.reveal || null, count: 0 };
+    }
+    mistakes[key].count++;
+    currentQ.mistakeMade = true;
+  }
+
+  function scheduleRevenge() {
+    if (currentQ.isRevenge || bossActive) return; // 復讐ボス自体・ボス戦中は再スケジュールしない
+    for (var i = 0; i < revengeQueue.length; i++) {
+      if (revengeQueue[i].q.text === currentQ.text) return;
+    }
+    // 数問後に再登場（コピーを保持）
+    var copy = {
+      text: currentQ.text, answer: currentQ.answer, explain: currentQ.explain,
+      prompt: currentQ.prompt || null, reveal: currentQ.reveal || null,
+      kind: currentQ.kind, tier: currentQ.tier, choices: currentQ.choices.slice(),
+      isRevenge: false, mistakeMade: false
+    };
+    revengeQueue.push({ q: copy, dueIn: 3 });
+  }
+
+  // 爆発（見た目のみ）：閃光＋衝撃波リング＋火花＋破片。数は従来程度に抑える
+  function explode(x, y, color, n) {
+    n = n || 26;
+    var palette = [color, color, '#ffd84d', '#ff9a3d', '#ffffff'];
+    if (n >= 16) {
+      particles.push({ type: 'ring', x: x, y: y, vx: 0, vy: 0, r: 8, vr: 240 + n * 3,
+        life: 0.42, maxLife: 0.42, color: color });
+      particles.push({ type: 'glow', x: x, y: y, vx: 0, vy: 0, r: 13 + n * 0.22,
+        life: 0.3, maxLife: 0.3, color: '#ffb84d' });
+    }
+    for (var i = 0; i < n; i++) {
+      var ang = Math.random() * Math.PI * 2;
+      var sp = 60 + Math.random() * 280;
+      var kind = i % 10;
+      var life = 0.45 + Math.random() * 0.55;
+      particles.push({
+        type: kind < 5 ? 'spark' : kind < 7 ? 'debris' : 'dot',
+        x: x, y: y,
+        vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 40,
+        life: life, maxLife: life,
+        r: kind < 5 ? 1.6 + Math.random() * 2.2 : 2 + Math.random() * 3.6,
+        rot: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 14,
+        color: palette[Math.floor(Math.random() * palette.length)]
+      });
+    }
+    if (particles.length > 280) particles.splice(0, particles.length - 280);
+  }
+
+  function addFloater(x, y, text, color) {
+    floaters.push({ x: x, y: y, text: text, color: color || '#ffd84d', life: 1.1 });
+  }
+
+  function onCorrectHit(enemy) {
+    enemy.alive = false;
+    explode(enemy.x, enemy.y, enemy.color, 34);
+    combo++;
+    maxCombo = Math.max(maxCombo, combo);
+    // 早く倒すほど高得点：敵が上（自陣から遠い）にいるほどボーナスが大きい。
+    // 考え中フェーズでは敵が降りてこないので、考える時間を使ってもボーナスは減らない
+    var heightBonus = Math.round(clamp((LINE_Y - enemy.y) / (LINE_Y - 100), 0, 1) * 200);
+    var base = 100 + heightBonus;
+    var gained = Math.round(base * comboMultiplier());
+    if (currentQ.isRevenge) gained += 150;
+    score += gained;
+    correctCount++;
+    completedCount++;
+    if (hardMode) {
+      var hardRec = getRecord(currentTheme.id);
+      if (correctCount > hardRec.bestReach) { hardRec.bestReach = correctCount; saveRecords(); }
+    }
+    if (!currentQ.mistakeMade) firstTryCount++;
+    addFloater(enemy.x, enemy.y - 30, '+' + gained, '#52ffa8');
+    if (combo >= 3) addFloater(enemy.x, enemy.y - 62, combo + 'コンボ！', '#ffd84d');
+    var bossNote = '';
+    if (bossActive) {
+      bossHP = Math.max(0, bossHP - 1);
+      bossFlash = 0.4;
+      explode(bossX, bossY, bossColor(), bossHP === 0 ? 72 : 38);
+      if (bossHP === 0) {
+        bossDefeated = true;
+        shake = Math.max(shake, 12);
+        bossNote = '　ボス撃破！';
+      } else {
+        bossNote = '　ボスにダメージ！ HP ' + bossHP + ' / ' + bossMaxHP + '（攻撃が激しくなる！）';
+      }
+      addFloater(W / 2, Math.max(56, bossY - 92),
+        bossHP === 0 ? 'ボス撃破！' : 'ボスにダメージ！ HP ' + bossHP + ' / ' + bossMaxHP, '#ffd84d');
+      sfx.bossHit();
+    }
+    showToast('正解！ ' + (currentQ.reveal || (currentQ.text + ' = ' + currentQ.answer)) +
+      (currentQ.isRevenge ? '　復讐成功！' : '') + bossNote, 'good', 1500);
+    sfx.correct();
+    setProblemDisplay(true);
+    updateHUD();
+    beginTransition(function () {
+      if (mode !== 'bossRush' && !hardMode && correctCount >= GOAL) {
+        // ボス撃破＝クリア。結果画面へ行かず、そのままハードモードへ継続する
+        enterHardMode();
+        state = 'playing';
+        spawnQuestion();
+        return;
+      }
+      if (mode === 'bossRush' && correctCount >= GOAL) { showResult(true); return; }
+      if (mode === 'bossRush' && bossDefeated) {
+        // 次のボスへ。倒すごとに強化選択を挟む
+        bossRushIndex++;
+        currentTheme = bossRushQueue[bossRushIndex];
+        bossActive = false;
+        bossDefeated = false;
+        showUpgrade();
+        return;
+      }
+      if (mode !== 'bossRush' && correctCount % 5 === 0) { showUpgrade(); return; } // 5・10・20・25…問（15問はハード突入が先）
+      state = 'playing';
+      spawnQuestion();
+    });
+  }
+
+  function onWrongHit(enemy) {
+    reliefCancelledThisQ = true; // その問題の間は通常速度に戻る（次の問題で再び効く）
+    enemy.wrong = true;
+    enemy.flash = 0.35;
+    enemy.speedMul = Math.min(2.4, enemy.speedMul + 0.55);
+    combo = 0;
+    wrongShots++;
+    wrongThisQ++;
+    var bossDropped = false;
+    if (bossActive) {
+      // ボス戦は自動降下しないが、誤答ミスのたびに少し降下して迫ってくる
+      // （上限 BOSS_DROP_MAX。自陣ラインには到達せず、突破でライフは減らない）。
+      // あわせて衛星が速くなり（bossSpeedMul）、ボスが反撃バーストを撃ってくる
+      if (bossDrop < BOSS_DROP_MAX) {
+        bossDrop = Math.min(BOSS_DROP_MAX, bossDrop + BOSS_DROP_STEP);
+        bossDropped = true;
+        bossY = bossStartY() + bossDrop;
+        layoutBossSatellites();
+      }
+      fireBossCounter();
+    } else {
+      // ペナルティ：編隊全体が一段前進（間違えるたびに大きく）。
+      // 早い段階から消去法で撃ち続ける戦法が割に合わないようにする
+      var warp = 52 + (wrongThisQ - 1) * 30;
+      var leadY = -Infinity;
+      enemies.forEach(function (e) { if (e.alive) leadY = Math.max(leadY, e.y); });
+      // 前進で即突破にはならないよう、自陣ライン手前で止める（発射不能の間に迫る分は別）
+      var warpApplied = Math.max(0, Math.min(warp, (LINE_Y - 80) - leadY));
+      enemies.forEach(function (e) { if (e.alive) { e.y += warpApplied; e.baseY += warpApplied; } });
+    }
+    player.jam = 2.0;
+    player.jamMax = 2.0;
+    var deducted = Math.min(score, 120);
+    score -= deducted;
+    recordMistake();
+    scheduleRevenge();
+    explode(enemy.x, enemy.y + 20, '#ff5d5d', 10);
+    addFloater(enemy.x, enemy.y - 44, bossActive ? 'ボスの反撃！' : '編隊が前進！', '#ff5d5d');
+    if (bossDropped) addFloater(bossX, Math.max(48, bossY - 78), 'ボスが降下してきた！', '#ff5d5d');
+    // ミスするたび、その問題の間だけ左右の動きが約25%速くなる（上限+75%）
+    addFloater(enemy.x, enemy.y - 76, bossActive ? '衛星が速くなった！' : '左右の動きが速くなった！', '#ffb84d');
+    if (deducted > 0) addFloater(enemy.x, enemy.y - 108, '−' + deducted + '点', '#ff5d5d');
+    showToast(bossActive
+      ? 'ミス！ ' + (bossDropped ? 'ボス降下＋' : '') + '反撃バースト＋衛星加速！ 2秒撃てない' + (deducted > 0 ? '（−' + deducted + '点）' : '')
+      : 'ミス！ 前進＋左右加速！ 2秒撃てない' + (deducted > 0 ? '（−' + deducted + '点）' : ''), 'bad', 1500);
+    sfx.wrong();
+    sfx.speedUp();
+    shake = Math.max(shake, 7);
+    updateHUD();
+  }
+
+  function onBreach(enemy) {
+    // ボス戦は降下しないので突破は起きない（通常の敵のみ）
+    completedCount++;
+    recordMistake();
+    scheduleRevenge();
+    combo = 0;
+    explode(enemy.x, LINE_Y, enemy.color, 36);
+    enemyBullets = [];
+    setProblemDisplay(true);
+    // 突破はシールドでは防げない（シールドは被弾専用）
+    life--;
+    lifeLost++;
+    showToast('突破された！ 正解は ' + currentQ.answer + '　ライフ ' + Math.max(0, life), 'bad', 1700);
+    sfx.breach();
+    shake = 12;
+    enemies.forEach(function (e) { e.alive = false; });
+    updateHUD();
+    beginTransition(function () {
+      if (life <= 0) { showResult(hardMode, hardMode); return; } // ハードで突破されてもクリア扱い
+      state = 'playing';
+      spawnQuestion();
+    });
+  }
+
+  function onPlayerHit() {
+    if (player.invuln > 0) return;
+    hitsTaken++;
+    combo = 0;
+    player.invuln = 2.0;      // 約2秒無敵（点滅）で連続被弾を防ぐ
+    clearEnemyBullets = true; // 画面上の敵弾を消す（filter後に反映）
+    if (shieldCount > 0) {
+      shieldCount--;
+      showToast('シールドが弾を防いだ！（残り' + shieldCount + '回）', 'info', 1300);
+      sfx.shield();
+      explode(player.x, PLAYER_Y - 16, '#39e6ff', 16);
+      updateHUD();
+      return;
+    }
+    life--;
+    lifeLost++;
+    showToast('被弾！ ライフ ' + Math.max(0, life), 'bad', 1400);
+    sfx.hit();
+    shake = Math.max(shake, 10);
+    explode(player.x, PLAYER_Y - 16, '#ff5d8f', 22);
+    updateHUD();
+    if (life <= 0) {
+      beginTransition(function () { showResult(hardMode, hardMode); }); // ハードで被弾死してもクリア扱い
+    }
+  }
+
+  function activateSlow() {
+    if (state !== 'playing' || slowTimer > 0) return;
+    if (slowStock <= 0) {
+      showToast('スローのストックがない！ 強化で補充しよう', 'info', 1300);
+      return;
+    }
+    slowStock--;
+    slowTimer = SLOW_DURATION;
+    slowUsed++;
+    showToast('スローモーション！ 敵と敵弾が遅くなる（残り' + slowStock + '回分）', 'info', 1400);
+    sfx.slow();
+    updateHUD();
+  }
+
+  function useHint() {
+    if (state !== 'playing') return;
+    if (hintStock <= 0) {
+      showToast('ヒントのストックがない！ 強化で手に入れよう', 'info', 1300);
+      return;
+    }
+    // まだ判明していない間違った選択肢のうち、一番迫っている敵を消去する
+    var target = null;
+    enemies.forEach(function (e) {
+      if (e.alive && !e.wrong && e.value !== currentQ.answer) {
+        if (!target || e.y > target.y) target = e;
+      }
+    });
+    if (!target) {
+      showToast('消せる選択肢がない（もう絞れている！）', 'info', 1300);
+      return;
+    }
+    hintStock--;
+    hintUsed++;
+    target.alive = false;
+    explode(target.x, target.y, '#ffd84d', 24);
+    addFloater(target.x, target.y - 30, 'ヒントで消去！', '#ffd84d');
+    showToast('ヒント！ 「' + target.value + '」は間違い（残り' + hintStock + '回分）', 'info', 1500);
+    sfx.hint();
+    updateHUD();
+  }
+
+  function beginTransition(next) {
+    state = 'transition';
+    transitionTimer = 0.95;
+    transitionNext = next;
+    enemyBullets = [];
+  }
+
+  /* ================= 強化 ================= */
+  function showUpgrade() {
+    state = 'upgrade';
+    if (mode === 'bossRush') {
+      $('upgradeTitle').textContent = 'ボス撃破！ 強化を1つ選ぼう';
+      $('upgradeLead').textContent = '次は「' + currentTheme.title + '」のボス（' +
+        (bossRushIndex + 1) + ' / ' + bossRushQueue.length + '体目）。備えよう。';
+    } else {
+      $('upgradeTitle').textContent = correctCount + '問正解！ 強化を1つ選ぼう';
+      $('upgradeLead').textContent = hardMode
+        ? 'ハードモード継続中！ 考え中なし・敵と敵弾1.5倍のまま、さらに先へ進もう。'
+        : currentTheme.upgradeLead[correctCount >= 10 ? 1 : 0];
+    }
+    var grid = $('upgradeGrid');
+    grid.innerHTML = '';
+    var pool = [
+      {
+        icon: '◷', name: 'スロー +1',
+        desc: '4秒間、敵と敵弾をスローにできる回数が増える（今 ' + slowStock + ' 回分）',
+        apply: function () { slowStock++; }
+      },
+      {
+        icon: '◆', name: 'シールド',
+        desc: '敵の弾を2回防ぐ。突破は防げない（今 ' + shieldCount + ' 回分）',
+        apply: function () { shieldCount += 2; }
+      },
+      {
+        icon: '♥', name: 'ライフ回復',
+        desc: 'ライフが1つ増える（今 ' + life + ' → ' + (life + 1) + '）',
+        apply: function () { life++; }
+      },
+      {
+        icon: '»', name: '弾速アップ',
+        desc: '自弾が速くなり、動く敵に当てやすくなる（重ね取り可・今 Lv' + bulletLevel + '）',
+        apply: function () { bulletLevel++; bulletSpeed = Math.round(bulletSpeed * 1.3); }
+      },
+      {
+        icon: '?', name: 'ヒント +1',
+        desc: '間違った選択肢の敵を1機消去できる回数が増える（今 ' + hintStock + ' 回分）',
+        apply: function () { hintStock++; }
+      }
+    ];
+    var options = shuffle(pool).slice(0, 3);
+    options.forEach(function (opt) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'upgrade-card';
+      btn.innerHTML = '<span class="icon" aria-hidden="true"></span>' +
+        '<span><span class="name"></span><span class="desc"></span></span>';
+      btn.querySelector('.icon').textContent = opt.icon;
+      btn.querySelector('.name').textContent = opt.name;
+      btn.querySelector('.desc').textContent = opt.desc;
+      btn.addEventListener('click', function () {
+        ensureAudio();
+        opt.apply();
+        sfx.upgrade();
+        upgradeOverlay.hidden = true;
+        updateHUD();
+        showToast(opt.name + ' を装備した！', 'good', 1200);
+        state = 'playing';
+        spawnQuestion();
+        if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      });
+      grid.appendChild(btn);
+    });
+    upgradeOverlay.hidden = false;
+    var first = grid.querySelector('button');
+    if (first) first.focus({ preventScroll: true });
+  }
+
+  /* ================= ハードモード ================= */
+  // ボス撃破（15問正解）でクリアを確定し、結果画面へ行かずそのまま継続する。
+  // ライフ・スロー／ヒントのストック・スコア・コンボは引き継ぎ、敵弾は消去する。
+  // 16問目以降はボスなしエンドレスで、考え中フェーズなし、敵の動きと敵弾は1.5倍。
+  // 星はボス撃破時点（正解率・残りライフ）で確定し、ハードでやられても取り消さない。
+  // 次ステージの解放もこの時点で確定する（記録へ即時反映するので、
+  // ESCで中断してテーマ選択へ戻ってもクリアと到達問数が残る）
+  function enterHardMode() {
+    hardMode = true;
+    bossActive = false;
+    bossDefeated = false;
+    enemyBullets = [];
+    bullets = [];
+    revengeQueue = []; // ボス前の復讐は持ち込まず、後半難度の問題だけを出す
+    bossClearLife = life;
+    clearAccuracy = completedCount > 0 ? firstTryCount / completedCount : 0;
+    clearStarsEarned = 1 + (clearAccuracy >= 0.85 ? 1 : 0) + (bossClearLife >= 2 ? 1 : 0);
+    var themeIdx = THEMES.indexOf(currentTheme);
+    var nextTheme = themeIdx >= 0 && themeIdx + 1 < THEMES.length ? THEMES[themeIdx + 1] : null;
+    hardNewlyUnlocked = !!(nextTheme && !isThemeUnlocked(nextTheme));
+    var rec = getRecord(currentTheme.id);
+    if (!clearRecorded) { rec.clears++; clearRecorded = true; }
+    rec.bestReach = Math.max(rec.bestReach, correctCount);
+    rec.bestScore = Math.max(rec.bestScore, score);
+    rec.stars = Math.max(rec.stars, clearStarsEarned);
+    rec.bestAccuracy = Math.max(rec.bestAccuracy, clearAccuracy);
+    rec.maxCombo = Math.max(rec.maxCombo, maxCombo);
+    var now = new Date();
+    rec.lastPlayed = now.getFullYear() + '/' + (now.getMonth() + 1) + '/' + now.getDate();
+    saveRecords();
+    showToast('クリア！ HARD MODE 突入！', 'info', 1800);
+    addFloater(W / 2, 170, '考え中なし・敵と敵弾1.5倍・エンドレス', '#ff5d5d');
+    sfx.clear();
+    updateHUD();
+  }
+  // ハード中に中断（ESC→テーマ選択／説明へ／やり直し）しても、
+  // クリアと到達問数は記録に残す
+  function recordHardProgressIfNeeded() {
+    if (!hardMode || mode !== 'theme') return;
+    var rec = getRecord(currentTheme.id);
+    rec.bestReach = Math.max(rec.bestReach, correctCount || 0);
+    if (!clearRecorded) { rec.clears++; clearRecorded = true; }
+    saveRecords();
+  }
+
+  /* ================= 結果 ================= */
+  function showResult(cleared, hardDeath) {
+    state = 'result';
+    bossActive = false;
+    enemies = []; bullets = []; enemyBullets = [];
+    var accuracy = completedCount > 0 ? firstTryCount / completedCount : 0;
+
+    var isRush = mode === 'bossRush';
+    // 解放判定は記録更新前に控えておく（クリアで新規解放したか分かるように）。
+    // ボス連戦はテーマ解放の順序に影響しない
+    var themeIdx = THEMES.indexOf(currentTheme);
+    var nextTheme = !isRush && themeIdx >= 0 && themeIdx + 1 < THEMES.length ? THEMES[themeIdx + 1] : null;
+    var nextWasUnlocked = nextTheme ? isThemeUnlocked(nextTheme) : false;
+
+    // 記録更新（星: クリア / 正解率85%以上 / 残りライフ2以上でクリア）。
+    // ボス連戦の記録は専用に保存する
+    var rec = isRush ? getBossRushRecord() : getRecord(currentTheme.id);
+    var prevBest = runPrevBestScore;
+    // ハード中は星をボス撃破時点で判定する（やられても取り消さない）
+    var starConds = hardMode ? [
+      { label: 'クリアした（ボス撃破）', got: true },
+      { label: '正解率85%以上（クリア時点' + Math.round((clearAccuracy || 0) * 100) + '%）', got: (clearAccuracy || 0) >= 0.85 },
+      { label: '残りライフ2以上でクリア（ボス撃破時ライフ' + bossClearLife + '）', got: bossClearLife >= 2 }
+    ] : [
+      { label: 'クリアした', got: cleared },
+      { label: '正解率85%以上（今回は' + Math.round(accuracy * 100) + '%）', got: accuracy >= 0.85 },
+      { label: '残りライフ2以上でクリア', got: cleared && life >= 2 }
+    ];
+    var starsEarned = starConds.filter(function (c) { return c.got; }).length;
+    rec.bestScore = Math.max(rec.bestScore, score);
+    rec.stars = Math.max(rec.stars, starsEarned);
+    if (cleared && !clearRecorded) { rec.clears++; clearRecorded = true; }
+    rec.bestAccuracy = Math.max(rec.bestAccuracy, accuracy, clearAccuracy || 0);
+    rec.maxCombo = Math.max(rec.maxCombo, maxCombo);
+    rec.bestReach = Math.max(rec.bestReach, correctCount);
+    var now = new Date();
+    rec.lastPlayed = now.getFullYear() + '/' + (now.getMonth() + 1) + '/' + now.getDate();
+    saveRecords();
+    var isNewRecord = score > prevBest && score > 0;
+
+    $('resultTag').textContent = isRush ? 'ボス連戦' + (cleared ? ' ・ クリア' : '')
+      : currentTheme.tag + (cleared ? ' ・ クリア' : '') + (hardMode ? ' ・ HARD MODE' : '');
+    $('resultTitle').textContent = cleared
+      ? (isRush ? '全ボス撃破！ ボス連戦クリア！'
+        : hardDeath ? 'クリア！ ハードモードで' + correctCount + '問到達！'
+        : 'クリア！「' + currentTheme.title + '」を制覇した')
+      : 'ゲームオーバー';
+    $('resultLead').textContent = cleared
+      ? (isRush ? 'ボスを全部倒し切った。すごい！'
+        : hardDeath ? 'ボス撃破でクリア済み！ ハードモードでやられてもクリア扱いだよ。最高到達は★' + rec.bestReach + '問。'
+        : '15問正解おめでとう。答えの敵を全部見破った！')
+      : 'あと ' + (GOAL - correctCount) + ' 問だった。復習リストを見て、もう一度挑戦しよう。';
+    $('newRecordBadge').hidden = !isNewRecord;
+    $('resultBest').textContent = (isRush ? 'ボス連戦' : '「' + currentTheme.title + '」') + 'のベストスコア：' +
+      rec.bestScore.toLocaleString('ja-JP') + ' 点（星 ' + rec.stars + ' / 3）';
+    $('resultStars').innerHTML = starsHTML(starsEarned);
+    $('resultStars').setAttribute('aria-label', '星' + starsEarned + 'つ獲得');
+    $('starBreakdown').innerHTML = starConds.map(function (c) {
+      return '<li class="' + (c.got ? 'got' : '') + '">' + (c.got ? '★' : '☆') + ' ' + escapeHtml(c.label) + '</li>';
+    }).join('');
+    var newlyUnlocked = cleared && nextTheme && (hardMode ? hardNewlyUnlocked : (!nextWasUnlocked && isThemeUnlocked(nextTheme)));
+    var unlockNotice = $('unlockNotice');
+    if (newlyUnlocked) {
+      unlockNotice.hidden = false;
+      unlockNotice.textContent = '新しいテーマ解放！「' + nextTheme.title + '」が遊べるようになった！';
+    } else {
+      unlockNotice.hidden = true;
+      unlockNotice.textContent = '';
+    }
+    var nextBtn = $('nextThemeBtn');
+    if (nextTheme) {
+      var nextUnlocked = isThemeUnlocked(nextTheme);
+      nextBtn.hidden = false;
+      nextBtn.disabled = !nextUnlocked;
+      nextBtn.textContent = nextUnlocked
+        ? '次のテーマへ：「' + nextTheme.title + '」'
+        : '次のテーマ「' + nextTheme.title + '」は未解放';
+      nextBtn.onclick = nextUnlocked ? function () { openIntro(nextTheme); } : null;
+    } else {
+      nextBtn.hidden = true;
+      nextBtn.disabled = false;
+      nextBtn.onclick = null;
+    }
+    $('resultScore').textContent = score.toLocaleString('ja-JP');
+    $('statAccuracy').textContent = Math.round(accuracy * 100) + '%';
+    $('statCombo').textContent = maxCombo;
+    $('statCorrect').textContent = hardMode ? correctCount + '問到達' : correctCount + ' / ' + GOAL;
+    $('statHits').textContent = hitsTaken + ' 回';
+    $('statHint').textContent = hintUsed + ' 回';
+    $('statSlow').textContent = slowUsed + ' 回';
+
+    // 数学ランク：正解率と到達度
+    var mathScore = accuracy * 0.7 + Math.min(1, correctCount / GOAL) * 0.3;
+    var mathRank, mathComment;
+    if (cleared && (hardMode ? (clearAccuracy || 0) : accuracy) >= 0.9) { mathRank = 'S'; mathComment = '計算ミスほぼゼロ。完璧な計算力！'; }
+    else if (mathScore >= 0.78) { mathRank = 'A'; mathComment = '符号の判断が安定している。あと少しでS！'; }
+    else if (mathScore >= 0.58) { mathRank = 'B'; mathComment = 'だいたい掴めている。復習リストで弱点を潰そう。'; }
+    else { mathRank = 'C'; mathComment = currentTheme.reviewTip; }
+    $('mathRank').textContent = mathRank;
+    $('mathComment').textContent = mathComment;
+
+    // 操作ランク：残ライフと被弾
+    var opsRank, opsComment;
+    var effectiveLife = hardMode && bossClearLife !== null ? bossClearLife : life;
+    if (cleared && hitsTaken === 0 && lifeLost === 0) { opsRank = 'S'; opsComment = '無傷クリア！ 弾よけも狙いも一流。'; }
+    else if (hitsTaken <= 2 && lifeLost <= 1 && correctCount >= 10) { opsRank = 'A'; opsComment = '落ち着いて狙えている。早く倒せばもっと伸びる。'; }
+    else if (hitsTaken <= 5 && effectiveLife > 0) { opsRank = 'B'; opsComment = '撃つ前に一呼吸。弾が来たらまず移動！'; }
+    else { opsRank = 'C'; opsComment = '乱射は編隊を前進させる。答えを決めてから撃とう。'; }
+    // スロー活用を操作ランクに少し反映（最大Aまで1段階アップ）
+    if (slowUsed >= 2 && hitsTaken <= 5 && (opsRank === 'B' || opsRank === 'C')) {
+      opsRank = opsRank === 'B' ? 'A' : 'B';
+    }
+    if (slowUsed >= 1) {
+      opsComment += ' スローを' + slowUsed + '回使って考える時間を作れた！';
+    }
+    $('opsRank').textContent = opsRank;
+    $('opsComment').textContent = opsComment;
+
+    var area = $('reviewArea');
+    area.innerHTML = '';
+    var list = Object.keys(mistakes).map(function (k) { return mistakes[k]; });
+    list.sort(function (a, b) { return b.count - a.count; });
+    if (list.length === 0) {
+      var perfect = document.createElement('div');
+      perfect.className = 'review-perfect';
+      perfect.textContent = 'ミスなし！ 復習することは何もない。';
+      area.appendChild(perfect);
+    } else {
+      var ul = document.createElement('ul');
+      ul.className = 'review-list';
+      list.forEach(function (m) {
+        var li = document.createElement('li');
+        var eq = document.createElement('div');
+        eq.className = 'eq';
+        eq.innerHTML = escapeHtml(m.reveal || (m.text + ' = ' + m.answer)) +
+          (m.count > 1 ? ' <span style="font-size:14px;color:var(--red);">（' + m.count + '回ミス）</span>' : '');
+        var why = document.createElement('div');
+        why.className = 'why';
+        why.textContent = m.explain;
+        li.appendChild(eq);
+        li.appendChild(why);
+        ul.appendChild(li);
+      });
+      area.appendChild(ul);
+    }
+
+    resultOverlay.hidden = false;
+    if (cleared) sfx.clear(); else sfx.over();
+    $('restartBtn').focus({ preventScroll: true });
+  }
+
+  /* ================= 更新 ================= */
+  function update(dt) {
+    time += dt;
+    // 背景の流れ（見た目のみ）：スロー中は遅く、ハードでは速く。
+    // prefers-reduced-motion では流れを弱める
+    bgTime += dt * (REDUCED_MOTION ? 0.12 : 1) * (slowTimer > 0 ? 0.35 : 1) * (hardMode ? 1.45 : 1);
+    playerRecoil = Math.max(0, playerRecoil - dt * 9);
+    // 自機のエンジン排気（見た目のみ）
+    if (!REDUCED_MOTION && (state === 'playing' || state === 'transition' || state === 'thinking')) {
+      trailAcc += dt;
+      while (trailAcc > 0.026) {
+        trailAcc -= 0.026;
+        var trailSide = Math.random() < 0.5 ? -13 : 13;
+        particles.push({ type: 'trail', x: player.x + trailSide, y: PLAYER_Y + 36,
+          vx: -trailSide * 0.35, vy: 135, life: 0.34, maxLife: 0.34, r: 5, color: '#39e6ff' });
+      }
+      if (particles.length > 280) particles.splice(0, particles.length - 280);
+    }
+    shake = Math.max(0, shake - dt * 26);
+    bossFlash = Math.max(0, bossFlash - dt);
+
+    // パーティクル・フローターはどの状態でも進める
+    particles = particles.filter(function (p) {
+      p.life -= dt;
+      if (p.type === 'ring') {
+        p.r += (p.vr || 260) * dt; // 衝撃波は広がって消える
+      } else if (p.type === 'trail' || p.type === 'flash' || p.type === 'glow') {
+        p.x += p.vx * dt; p.y += p.vy * dt; // 発光系は重力なし
+      } else {
+        p.x += p.vx * dt; p.y += p.vy * dt;
+        p.vy += 320 * dt;
+        p.vx *= Math.max(0, 1 - 1.6 * dt);
+        if (p.type === 'debris') p.rot = (p.rot || 0) + (p.vr || 0) * dt;
+      }
+      return p.life > 0;
+    });
+    floaters = floaters.filter(function (f) {
+      f.life -= dt;
+      f.y -= 46 * dt;
+      return f.life > 0;
+    });
+
+    if ((state === 'playing' || state === 'transition') && slowTimer > 0) {
+      slowTimer = Math.max(0, slowTimer - dt);
+    }
+
+    if (state === 'thinking') {
+      // 考え中：敵も自機も動かず、敵弾も出ない。テーマ別の間隔で敵が1機ずつ出現し、
+      // 全機そろったら自動でゲーム開始（発射キーでいつでも前倒しスタートできる）
+      thinkingTimer += dt;
+      while (revealCount < enemies.length && thinkingTimer >= revealTimes[revealCount]) {
+        var revealEnemy = enemies[revealOrder[revealCount]];
+        if (revealEnemy) { revealEnemy.revealed = true; revealEnemy.alpha = 0; }
+        revealCount++;
+        sfx.appear(revealCount);
+      }
+      enemies.forEach(function (e) {
+        if (e.revealed) e.alpha = Math.min(1, e.alpha + dt * 3);
+      });
+      if (bossActive) bossAlpha = Math.min(1, bossAlpha + dt * 1.6);
+      if (thinkingTimer >= thinkingAutoStart) startBattle(false);
+      return;
+    }
+
+    if (state === 'transition') {
+      transitionTimer -= dt;
+      enemies.forEach(function (e) {
+        if (e.alive) { e.y -= 90 * dt; e.alpha = Math.max(0, e.alpha - dt * 1.6); }
+      });
+      if (bossActive && bossDefeated) {
+        bossAlpha = Math.max(0, bossAlpha - dt * 1.4);
+      }
+      movePlayer(dt);
+      if (transitionTimer <= 0 && transitionNext) {
+        var next = transitionNext;
+        transitionNext = null;
+        next();
+      }
+      return;
+    }
+    if (state !== 'playing') return;
+
+    movePlayer(dt);
+    player.cooldown -= dt;
+    player.jam -= dt;
+    player.invuln -= dt;
+
+    // 発射
+    if (player.jam > 0) fireQueued = false;
+    if ((keys.fire || fireHeld || fireQueued) && !fireSuppressUntilRelease && player.cooldown <= 0 && player.jam <= 0) {
+      bullets.push({ x: player.x, y: PLAYER_Y - 30, vy: -bulletSpeed });
+      playerRecoil = 1; // 発射の反動とマズルフラッシュ（見た目のみ）
+      particles.push({ type: 'flash', x: player.x, y: PLAYER_Y - 46, vx: 0, vy: -60,
+        life: 0.08, maxLife: 0.08, r: 8, color: '#bffbff' });
+      player.cooldown = 0.3;
+      fireQueued = false;
+      sfx.shoot();
+    }
+
+    // 敵の移動：通常は各自の速度・方向でエリアの端から端まで大きく往復し、端で跳ね返る。
+    // 6問目からは1機が上下に波打つサイン波移動、11問目からはさらに1機が
+    // 降下する中心の周りを回るひし形軌道になる。重なりは許容するが、高さの差
+    // （42px間隔）が保たれるので答えバッジは読み分けられる。
+    // 進行するほど左右速度も少しずつ上がり（終盤でも横切り3.5秒程度を下回らない）、
+    // ミスするたびその問題の間だけ約25%加速する（上限+75%）。波・ひし形の周期にも効く。
+    // スロー中は敵まわりだけ約35%の速度（自機・自弾は通常速度）
+    var eDt = dt * (slowTimer > 0 ? SLOW_FACTOR : 1);
+    enemyTime += eDt;
+    var speed = enemySpeed();
+    var hBoost = (1 + Math.min(correctCount, 15) * 0.045) * Math.min(1.75, 1 + wrongThisQ * 0.25) * hardSpeedMul();
+    var breached = null;
+    if (bossActive) {
+      bossAlpha = Math.min(1, bossAlpha + dt * 2.2);
+      enemies.forEach(function (e) {
+        if (!e.alive) return;
+        e.alpha = Math.min(1, e.alpha + dt * 2.2);
+        e.flash = Math.max(0, e.flash - dt);
+      });
+      updateBossFormation(eDt);
+      // ボスは降下しないので、自陣ライン到達によるライフ減少は起きない
+    } else enemies.forEach(function (e) {
+      if (!e.alive) return;
+      e.alpha = Math.min(1, e.alpha + dt * 2.2);
+      e.flash = Math.max(0, e.flash - dt);
+      e.baseY += speed * e.descendMul * e.speedMul * eDt;
+      e.patternT += eDt * hBoost;
+      // 答えバッジと本体が画面外に出ない範囲で跳ね返す
+      var margin = 58 * e.scale;
+      if (e.pattern === 'diamond') {
+        // 中心はゆっくり左右に漂い、その周りをひし形に回る（1周約3.4秒）
+        e.centerX += e.vx * 0.45 * hBoost * eDt;
+        var cMargin = margin + 62;
+        if (e.centerX < cMargin) { e.centerX = cMargin; e.vx = Math.abs(e.vx); }
+        else if (e.centerX > W - cMargin) { e.centerX = W - cMargin; e.vx = -Math.abs(e.vx); }
+        var off = diamondOffset(e.patternT / 3.4);
+        e.x = e.centerX + off.x;
+        e.y = e.baseY + off.y;
+      } else {
+        e.x += e.vx * hBoost * eDt;
+        if (e.x < margin) { e.x = margin; e.vx = Math.abs(e.vx); }
+        else if (e.x > W - margin) { e.x = W - margin; e.vx = -Math.abs(e.vx); }
+        e.y = e.baseY + (e.pattern === 'sine'
+          ? Math.sin(e.patternT * Math.PI * 2 / 2.6 + e.phase) * 28
+          : 0);
+      }
+      e.x = clamp(e.x, margin, W - margin);
+      if (e.y + e.h / 2 >= LINE_Y && !breached) breached = e;
+    });
+    if (breached) { onBreach(breached); return; }
+
+    // 敵の弾（同時数は抑えて読みやすく）。ボス戦ではボスの扇弾に加えて
+    // 衛星が順番に単発を撃つ（どちらも考え中フェーズでは撃たない）
+    enemyShootTimer -= eDt;
+    if (bossActive && !bossDefeated) {
+      satelliteShootTimer -= eDt;
+      if (satelliteShootTimer <= 0) {
+        if (enemyBullets.length <= 20) fireSatelliteShot();
+        satelliteShootTimer = satelliteShootInterval();
+      }
+    }
+    if (enemyShootTimer <= 0 && bossActive) {
+      fireBossPattern();
+      enemyShootTimer = bossShootInterval();
+    } else if (enemyShootTimer <= 0) {
+      var alive = enemies.filter(function (e) { return e.alive; });
+      if (alive.length && enemyBullets.length < 6) {
+        var shooter = pick(alive);
+        var vx = clamp((player.x - shooter.x) * 0.28, -65, 65) * hardSpeedMul();
+        enemyBullets.push({
+          x: shooter.x, y: shooter.y + shooter.h / 2,
+          vx: vx, vy: (165 + (currentQ ? currentQ.tier * 18 : 0)) * hardSpeedMul()
+        });
+        enemyShootTimer = Math.max(0.75, randInt(135, 220) / 100 - (currentQ ? currentQ.tier * 0.15 : 0));
+      } else {
+        enemyShootTimer = 0.4;
+      }
+    }
+    enemyBullets = enemyBullets.filter(function (b) {
+      b.x += b.vx * eDt; b.y += b.vy * eDt;
+      if (b.y > H + 16 || b.x < -16 || b.x > W + 16) return false;
+      var dx = b.x - player.x, dy = b.y - (PLAYER_Y - 6);
+      var dist2 = dx * dx + dy * dy;
+      if (dist2 < HIT_R * HIT_R) {
+        onPlayerHit();
+        return false;
+      }
+      return true;
+    });
+    if (clearEnemyBullets) { enemyBullets = []; clearEnemyBullets = false; }
+    if (state !== 'playing') return;
+
+    // 自機の弾
+    var hitResolved = false;
+    bullets = bullets.filter(function (b) {
+      if (hitResolved || player.jam > 0.9) return false; // ミス直後は飛行中の弾も消える（乱射対策）
+      var prevY = b.y;
+      b.y += b.vy * dt;
+      if (b.y < -20) return false;
+      // 弾の進路（前フレーム位置〜現在位置）で最初に当たる敵に当てる。
+      // 重なっている敵が複数いる場合は、下側（弾が先に届く側）の敵が優先される。
+      // 狙いがずれると、横切ってきた別の敵に当たってミスになる
+      var target = null, targetBottom = -Infinity;
+      for (var i = 0; i < enemies.length; i++) {
+        var e = enemies[i];
+        if (!e.alive || e.wrong) continue; // ミス済みの敵は弾がすり抜ける
+        var hw = e.w * e.scale / 2, hh = e.h * e.scale / 2;
+        if (Math.abs(b.x - e.x) < hw && b.y < e.y + hh && prevY > e.y - hh) {
+          if (e.y + hh > targetBottom) { target = e; targetBottom = e.y + hh; }
+        }
+      }
+      if (target) {
+        if (target.value === currentQ.answer) {
+          hitResolved = true;
+          onCorrectHit(target);
+        } else {
+          onWrongHit(target);
+        }
+        return false;
+      }
+      return true;
+    });
+  }
+
+  function movePlayer(dt) {
+    var speed = 360;
+    if (keys.left) { player.x -= speed * dt; player.targetX = null; }
+    if (keys.right) { player.x += speed * dt; player.targetX = null; }
+    if (player.targetX !== null) {
+      var diff = player.targetX - player.x;
+      var step = clamp(diff, -980 * dt, 980 * dt);
+      player.x += step;
+    }
+    player.x = clamp(player.x, 34, W - 34);
+  }
+
+  /* ================= 描画 =================
+     平面（2D）のプレイ画面。背景は単色グラデーション＋星のスクロールのみで、
+     遠近グリッドや敵の拡大率変化などの奥行き表現はしない（狙いの分かりやすさ優先）。
+     自機・敵・ボス・衛星の金属質グラフィック、弾のトレーサー／発光オーブ、
+     撃破パーティクルはそのまま使う。表示位置は判定位置と一致させる。
+     重い shadowBlur は使わず、発光は事前描画スプライトを使う。 */
+  var view = { w: 0, h: 0, scale: 1, ox: 0, oy: 0 };
+  var REDUCED_MOTION = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  var bgTime = 0;        // 背景スクロール用（スロー中は遅く、ハードでは速く流れる）
+  var playerTilt = 0;    // 自機のバンク（見た目のみ）
+  var playerRecoil = 0;  // 発射時の反動（見た目のみ）
+  var trailAcc = 0;      // エンジン排気の発生間隔
+  var stars = [];
+  for (var si = 0; si < 150; si++) {
+    stars.push({
+      x: Math.random(),
+      y: Math.random(),
+      r: 0.7 + Math.random() * 1.7,
+      sp: 14 + Math.random() * 60
+    });
+  }
+
+  /* --- 色ヘルパー（金属質グラデーション用） --- */
+  var shadeCache = {};
+  function shade(hex, f) { // f>0 明るく（白へ）/ f<0 暗く（黒へ）
+    var key = hex + '|' + f;
+    if (shadeCache[key]) return shadeCache[key];
+    var n = parseInt(hex.slice(1), 16);
+    var r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    var t = f > 0 ? 255 : 0, a = Math.abs(f);
+    r = Math.round(r + (t - r) * a);
+    g = Math.round(g + (t - g) * a);
+    b = Math.round(b + (t - b) * a);
+    return shadeCache[key] = 'rgb(' + r + ',' + g + ',' + b + ')';
+  }
+  function rgba(hex, a) {
+    var n = parseInt(hex.slice(1), 16);
+    return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+  }
+  function metalGrad(x0, x1, color) { // 円柱状の金属シェーディング（左上から光）
+    var g = ctx.createLinearGradient(x0, 0, x1, 0);
+    g.addColorStop(0, shade(color, -0.62));
+    g.addColorStop(0.26, shade(color, 0.5));
+    g.addColorStop(0.5, color);
+    g.addColorStop(0.78, shade(color, -0.3));
+    g.addColorStop(1, shade(color, -0.66));
+    return g;
+  }
+  function glassGrad(x, y, r) { // キャノピー／ドームのガラス質
+    var g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.45, r * 0.1, x, y, r * 1.25);
+    g.addColorStop(0, 'rgba(255,255,255,.95)');
+    g.addColorStop(0.35, 'rgba(170,230,255,.9)');
+    g.addColorStop(0.75, 'rgba(40,110,180,.92)');
+    g.addColorStop(1, 'rgba(10,35,80,.95)');
+    return g;
+  }
+
+  /* --- 事前描画スプライト（発光） --- */
+  function makeCanvas(w, h) {
+    var c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    return c;
+  }
+  var glowCache = {};
+  function glowSprite(color) {
+    if (glowCache[color]) return glowCache[color];
+    var c = makeCanvas(96, 96), g = c.getContext('2d');
+    var grad = g.createRadialGradient(48, 48, 2, 48, 48, 48);
+    grad.addColorStop(0, 'rgba(255,255,255,.95)');
+    grad.addColorStop(0.25, rgba(color, 0.75));
+    grad.addColorStop(0.6, rgba(color, 0.28));
+    grad.addColorStop(1, rgba(color, 0));
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 96, 96);
+    return glowCache[color] = c;
+  }
+  function drawGlow(x, y, size, color, alpha) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(glowSprite(color), x - size / 2, y - size / 2, size, size);
+    ctx.restore();
+  }
+
+  function resize() {
+    var rect = stage.getBoundingClientRect();
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(rect.width * dpr);
+    canvas.height = Math.round(rect.height * dpr);
+    view.w = rect.width; view.h = rect.height; view.dpr = dpr;
+    view.scale = Math.min(rect.width / W, rect.height / H);
+    view.ox = (rect.width - W * view.scale) / 2;
+    view.oy = (rect.height - H * view.scale) / 2;
+  }
+  window.addEventListener('resize', resize);
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  // 背景：平面のグラデーション＋下へ流れる星（ハードモードでは赤い色味になる）
+  function drawBackground() {
+    var grad = ctx.createLinearGradient(0, 0, 0, view.h);
+    if (hardMode) {
+      grad.addColorStop(0, '#1d0a24');
+      grad.addColorStop(0.55, '#2a0f2e');
+      grad.addColorStop(1, '#33123a');
+    } else {
+      grad.addColorStop(0, '#0a1130');
+      grad.addColorStop(0.55, '#0d1740');
+      grad.addColorStop(1, '#161f4e');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, view.w, view.h);
+    ctx.fillStyle = '#cfe4ff';
+    stars.forEach(function (s) {
+      var y = ((s.y * view.h + bgTime * s.sp) % view.h + view.h) % view.h;
+      ctx.globalAlpha = Math.min(1, 0.35 + (s.r / 2.4) * 0.6);
+      ctx.beginPath();
+      ctx.arc(s.x * view.w, y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  // フィールドの枠・レーン・自陣ライン（平面表示）
+  function drawField() {
+    ctx.strokeStyle = 'rgba(120,160,255,.25)';
+    ctx.lineWidth = 2 / view.scale;
+    ctx.strokeRect(1, 1, W - 2, H - 2);
+    ctx.strokeStyle = 'rgba(120,160,255,.10)';
+    ctx.lineWidth = 1.5;
+    [126, 230, 334].forEach(function (x) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, LINE_Y);
+      ctx.stroke();
+    });
+    ctx.save();
+    ctx.strokeStyle = '#ff5d5d';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([14, 9]);
+    ctx.beginPath();
+    ctx.moveTo(0, LINE_Y);
+    ctx.lineTo(W, LINE_Y);
+    ctx.stroke();
+    ctx.restore();
+    ctx.font = '800 15px "Hiragino Sans","Yu Gothic",sans-serif';
+    ctx.fillStyle = 'rgba(255,140,140,.95)';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText('自陣ライン', 10, LINE_Y - 9);
+  }
+
+  function drawEnemy(e) {
+    ctx.save();
+    ctx.globalAlpha = e.alpha;
+    ctx.translate(e.x, e.y + Math.sin(enemyTime * 2.2 + e.phase) * 3);
+    // バンク（見た目のみ。表示中心は判定位置のまま）
+    var dx = e.x - (e._lx === undefined ? e.x : e._lx);
+    e._lx = e.x;
+    var tiltTarget = state !== 'playing' ? 0
+      : e.pattern === 'boss' ? clamp(dx * 0.045, -0.16, 0.16)
+      : clamp(e.vx * 0.0016, -0.12, 0.12);
+    e._tilt = (e._tilt || 0) + (tiltTarget - (e._tilt || 0)) * 0.12;
+    ctx.rotate(REDUCED_MOTION ? e._tilt * 0.4 : e._tilt);
+    ctx.scale(e.scale, e.scale);
+    var color = e.wrong ? '#5a6486' : e.color;
+    if (currentQ && currentQ.isRevenge && !e.wrong) {
+      ctx.beginPath();
+      ctx.arc(0, 0, 58 + Math.sin(enemyTime * 5) * 4, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,93,93,.55)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+    // エンジン発光（後部＝上側の双発ノズル）
+    var flick = 0.55 + 0.3 * Math.sin(time * 28 + e.phase * 3);
+    drawGlow(-25, -25, 40, color, 0.5 * flick * e.alpha);
+    drawGlow(25, -25, 40, color, 0.5 * flick * e.alpha);
+    // 翼（後退翼）・翼端ライト・ノズル
+    [-1, 1].forEach(function (side) {
+      ctx.beginPath();
+      ctx.moveTo(side * 9, -4);
+      ctx.lineTo(side * 46, -27);
+      ctx.lineTo(side * 45, -9);
+      ctx.lineTo(side * 17, 12);
+      ctx.lineTo(side * 10, 8);
+      ctx.closePath();
+      var wg = ctx.createLinearGradient(side * 46, 0, side * 8, 0);
+      wg.addColorStop(0, shade(color, -0.55));
+      wg.addColorStop(0.55, shade(color, -0.12));
+      wg.addColorStop(1, shade(color, 0.18));
+      ctx.fillStyle = wg;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.28)';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(side * 43, -20, 2.6, 0, Math.PI * 2);
+      ctx.fillStyle = (Math.floor(enemyTime * 3) + (side > 0 ? 1 : 0)) % 2 === 0 ? '#ffd84d' : '#fff3b0';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(side * 25, -21, 6, 4.5, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#141c33';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(side * 25, -21, 3, 2.2, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#dff6ff';
+      ctx.fill();
+    });
+    // 胴体（機首は下向き、金属質）
+    ctx.beginPath();
+    ctx.moveTo(0, 29);
+    ctx.quadraticCurveTo(13, 12, 12, -8);
+    ctx.quadraticCurveTo(11, -22, 6, -26);
+    ctx.lineTo(-6, -26);
+    ctx.quadraticCurveTo(-11, -22, -12, -8);
+    ctx.quadraticCurveTo(-13, 12, 0, 29);
+    ctx.closePath();
+    ctx.fillStyle = metalGrad(-13, 13, color);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.35)';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    // パネルラインと機首の砲
+    ctx.strokeStyle = 'rgba(8,12,30,.35)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(-11, 6); ctx.quadraticCurveTo(0, 11, 11, 6); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-9, -16); ctx.quadraticCurveTo(0, -12, 9, -16); ctx.stroke();
+    [-1, 1].forEach(function (side) {
+      ctx.fillStyle = '#232c4a';
+      ctx.fillRect(side * 8 - 1.6, 14, 3.2, 13);
+      ctx.beginPath();
+      ctx.arc(side * 8, 28, 2, 0, Math.PI * 2);
+      ctx.fillStyle = e.wrong ? '#39415f' : '#ff5d5d';
+      ctx.fill();
+    });
+    // キャノピー
+    ctx.beginPath();
+    ctx.ellipse(0, -4, 6.4, 11, 0, 0, Math.PI * 2);
+    ctx.fillStyle = glassGrad(0, -4, 11);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(-2.2, -9, 1.8, 4.2, -0.35, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    ctx.fill();
+    if (e.flash > 0) {
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 52, 32, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,' + (e.flash * 1.8) + ')';
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // 答えバッジは全敵の本体を描いた後に最前面で描く（重なっても読めるように）。
+  // サイズは固定で、位置だけ機体に追従する
+  function drawEnemyBadge(e) {
+    ctx.save();
+    ctx.globalAlpha = e.alpha;
+    ctx.translate(e.x, e.y + Math.sin(enemyTime * 2.2 + e.phase) * 3);
+    ctx.scale(e.scale, e.scale);
+    var color = e.wrong ? '#5a6486' : e.color;
+    var label = String(e.value);
+    var fontSize = label.length >= 8 ? 19 : label.length >= 6 ? 22 : label.length >= 5 ? 25 : label.length >= 4 ? 28 : 31;
+    ctx.font = '900 ' + fontSize + 'px "Hiragino Maru Gothic ProN","Yu Gothic",sans-serif';
+    var tw = ctx.measureText(label).width;
+    var bw = Math.max(52, tw + 24), bh = 40;
+    var by = 24;
+    roundRect(-bw / 2 + 2, by + 3, bw, bh, 12);
+    ctx.fillStyle = 'rgba(2,4,16,.45)';
+    ctx.fill();
+    roundRect(-bw / 2, by, bw, bh, 12);
+    var bg = ctx.createLinearGradient(0, by, 0, by + bh);
+    if (e.wrong) {
+      bg.addColorStop(0, '#4a5478');
+      bg.addColorStop(1, '#2e3654');
+    } else {
+      bg.addColorStop(0, '#ffffff');
+      bg.addColorStop(1, '#d7e5ff');
+    }
+    ctx.fillStyle = bg;
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+    ctx.fillStyle = e.wrong ? '#8b96b8' : '#16224d';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, 0, by + bh / 2 + 1);
+    if (e.wrong) {
+      ctx.strokeStyle = '#ff5d5d';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-16, by + 6); ctx.lineTo(16, by + 34);
+      ctx.moveTo(16, by + 6); ctx.lineTo(-16, by + 34);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 大きなボス機（金属質の母艦。フィン・砲台ポッド・発光コアで区別する）
+  function drawBoss() {
+    if (!bossActive || bossAlpha <= 0) return;
+    var accent = bossColor();
+    ctx.save();
+    ctx.globalAlpha = bossAlpha;
+    ctx.translate(bossX, bossY + Math.sin(enemyTime * 2) * 3);
+    ctx.rotate(Math.sin(enemyTime * 0.7) * 0.018);
+    // 下部発光
+    drawGlow(0, 34, 250, accent, 0.32 * bossAlpha);
+    // フィン
+    [-1, 1].forEach(function (side) {
+      ctx.beginPath();
+      ctx.moveTo(side * 48, -30);
+      ctx.lineTo(side * 88, -74);
+      ctx.lineTo(side * 80, -22);
+      ctx.lineTo(side * 58, -18);
+      ctx.closePath();
+      var fg = ctx.createLinearGradient(side * 88, -74, side * 48, -20);
+      fg.addColorStop(0, '#fff0b0');
+      fg.addColorStop(0.5, '#ffd84d');
+      fg.addColorStop(1, '#a86e12');
+      ctx.fillStyle = fg;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.4)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    });
+    // 両脇の砲台ポッド
+    [-1, 1].forEach(function (side) {
+      ctx.fillStyle = '#1c2747';
+      ctx.fillRect(side * 80 - 5, 24, 10, 24);
+      ctx.fillStyle = '#39497a';
+      ctx.fillRect(side * 80 - 5, 24, 3.5, 24);
+      drawGlow(side * 80, 50, 30, '#ff5d5d', (0.4 + 0.25 * Math.sin(time * 6 + side)) * bossAlpha);
+      ctx.beginPath();
+      ctx.arc(side * 80, 49, 3.4, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffb3b3';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(side * 80, 14, 25, 18, 0, 0, Math.PI * 2);
+      ctx.fillStyle = metalGrad(side * 80 - 25, side * 80 + 25, accent);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.32)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(side * 80, 14, 8.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#101830';
+      ctx.fill();
+      drawGlow(side * 80, 14, 30, '#ff5d5d', 0.75 * bossAlpha);
+      ctx.beginPath();
+      ctx.arc(side * 80, 14, 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+    });
+    // 主船体（下部ハル→上部装甲の二層）
+    ctx.beginPath();
+    ctx.ellipse(0, 16, 90, 32, 0, 0, Math.PI * 2);
+    ctx.fillStyle = shade(accent, -0.55);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(0, 6, 88, 34, 0, 0, Math.PI * 2);
+    var hull = ctx.createLinearGradient(0, -28, 0, 40);
+    hull.addColorStop(0, shade(accent, 0.55));
+    hull.addColorStop(0.42, accent);
+    hull.addColorStop(0.8, shade(accent, -0.38));
+    hull.addColorStop(1, shade(accent, -0.62));
+    ctx.fillStyle = hull;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.38)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    // 装甲パネルライン
+    ctx.strokeStyle = 'rgba(8,12,30,.32)';
+    ctx.lineWidth = 1.6;
+    [-52, -26, 26, 52].forEach(function (x) {
+      ctx.beginPath();
+      ctx.moveTo(x, -16);
+      ctx.quadraticCurveTo(x * 1.08, 8, x, 30);
+      ctx.stroke();
+    });
+    ctx.beginPath();
+    ctx.ellipse(0, 6, 62, 24, 0, Math.PI * 0.12, Math.PI * 0.88);
+    ctx.stroke();
+    // 前面装甲プレート
+    ctx.beginPath();
+    ctx.moveTo(-26, 16); ctx.lineTo(26, 16); ctx.lineTo(17, 38); ctx.lineTo(-17, 38);
+    ctx.closePath();
+    ctx.fillStyle = metalGrad(-26, 26, accent);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(4,8,26,.28)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.3)';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    // ライト列
+    for (var i = -2; i <= 2; i++) {
+      var on = (Math.floor(enemyTime * 3) + i) % 2 === 0;
+      drawGlow(i * 34, 32, 26, '#ffd84d', (on ? 0.8 : 0.35) * bossAlpha);
+      ctx.beginPath();
+      ctx.arc(i * 34, 32, 4.6, 0, Math.PI * 2);
+      ctx.fillStyle = on ? '#ffe97a' : '#c9a83a';
+      ctx.fill();
+    }
+    // ドームとコア（目）
+    ctx.beginPath();
+    ctx.arc(0, -18, 43, Math.PI, 0);
+    ctx.closePath();
+    ctx.fillStyle = glassGrad(0, -30, 46);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(210,245,255,.55)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    drawGlow(0, -28, 74, '#ff5d5d', (0.65 + 0.2 * Math.sin(enemyTime * 4)) * bossAlpha);
+    ctx.beginPath();
+    ctx.arc(0, -28, 14 + Math.sin(enemyTime * 4) * 1.6, 0, Math.PI * 2);
+    var core = ctx.createRadialGradient(-4, -34, 2, 0, -28, 17);
+    core.addColorStop(0, '#fff');
+    core.addColorStop(0.4, '#ff8f8f');
+    core.addColorStop(1, '#c81e3a');
+    ctx.fillStyle = core;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, -28, 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(-16, -46, 7, 12, -0.5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,.75)';
+    ctx.fill();
+    // アンテナと点滅灯
+    ctx.strokeStyle = '#cfe4ff';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0, -60); ctx.lineTo(0, -80); ctx.stroke();
+    drawGlow(0, -83, 26, '#ff5d5d', (Math.floor(time * 2) % 2 === 0 ? 0.9 : 0.25) * bossAlpha);
+    ctx.beginPath();
+    ctx.arc(0, -83, 3.2, 0, Math.PI * 2);
+    ctx.fillStyle = '#ff8f8f';
+    ctx.fill();
+    if (bossFlash > 0) {
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 96, 52, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,' + Math.min(0.85, bossFlash * 1.8) + ')';
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ボスHP表示（画面左上に固定。衛星の本体より前面、答えバッジより背面）
+  function drawBossHP() {
+    if (!bossActive) return;
+    var hearts = '';
+    for (var i = 0; i < bossMaxHP; i++) hearts += i < bossHP ? '♥' : '♡';
+    ctx.save();
+    roundRect(12, 10, 182, 38, 19);
+    var bg = ctx.createLinearGradient(0, 10, 0, 48);
+    bg.addColorStop(0, 'rgba(46,10,34,.88)');
+    bg.addColorStop(1, 'rgba(16,4,16,.88)');
+    ctx.fillStyle = bg;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = bossColor();
+    ctx.stroke();
+    ctx.font = '900 20px "Hiragino Maru Gothic ProN","Yu Gothic",sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffd84d';
+    ctx.fillText('BOSS HP ' + hearts, 26, 30);
+    ctx.restore();
+  }
+
+  function drawPlayer() {
+    ctx.save();
+    ctx.translate(player.x, PLAYER_Y + playerRecoil * 2);
+    // 照準ガイド（傾けない。狙いの縦線は判定位置と一致）
+    if (state === 'playing') {
+      var ag = ctx.createLinearGradient(0, -44, 0, -PLAYER_Y + 26);
+      ag.addColorStop(0, 'rgba(87,225,255,.34)');
+      ag.addColorStop(1, 'rgba(87,225,255,.05)');
+      ctx.strokeStyle = ag;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 12]);
+      ctx.beginPath();
+      ctx.moveTo(0, -44);
+      ctx.lineTo(0, -PLAYER_Y + 26);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    // バンク角（見た目のみ）
+    var tiltTarget = 0;
+    if (keys.left) tiltTarget = -0.17;
+    else if (keys.right) tiltTarget = 0.17;
+    else if (player.targetX !== null) tiltTarget = clamp((player.targetX - player.x) / 260, -1, 1) * 0.17;
+    playerTilt += (tiltTarget - playerTilt) * 0.14;
+    var shipAlpha = player.invuln > 0 && Math.floor(time * 12) % 2 === 0 ? 0.35 : 1;
+    ctx.save();
+    ctx.globalAlpha = shipAlpha;
+    ctx.rotate(REDUCED_MOTION ? playerTilt * 0.4 : playerTilt);
+    ctx.scale(1.22, 1.22); // 自機は大きめに描く
+    var jammed = player.jam > 0;
+    var body = jammed ? '#7d8ab0' : '#39e6ff';
+    var wing = jammed ? '#5a6486' : '#ff5d8f';
+    // アフターバーナー（双発）
+    var flame = 15 + Math.sin(time * 30) * 4 + playerRecoil * 6;
+    [-11, 11].forEach(function (x) {
+      drawGlow(x, 26, 44, '#39e6ff', 0.55 * shipAlpha);
+      ctx.beginPath();
+      ctx.moveTo(x - 5.5, 19);
+      ctx.quadraticCurveTo(x - 3, 19 + flame * 0.7, x, 20 + flame);
+      ctx.quadraticCurveTo(x + 3, 19 + flame * 0.7, x + 5.5, 19);
+      ctx.closePath();
+      var fg = ctx.createLinearGradient(0, 18, 0, 20 + flame);
+      fg.addColorStop(0, 'rgba(255,255,255,.95)');
+      fg.addColorStop(0.35, 'rgba(125,243,255,.9)');
+      fg.addColorStop(0.75, 'rgba(57,140,255,.55)');
+      fg.addColorStop(1, 'rgba(57,140,255,0)');
+      ctx.fillStyle = fg;
+      ctx.fill();
+    });
+    // 主翼・翼端フィン・航行灯・翼付け根の砲
+    [-1, 1].forEach(function (side) {
+      ctx.beginPath();
+      ctx.moveTo(side * 9, -4);
+      ctx.lineTo(side * 37, 17);
+      ctx.lineTo(side * 36, 25);
+      ctx.lineTo(side * 12, 21);
+      ctx.closePath();
+      var wg = ctx.createLinearGradient(side * 37, 0, side * 8, 0);
+      wg.addColorStop(0, shade(wing, -0.5));
+      wg.addColorStop(0.6, wing);
+      wg.addColorStop(1, shade(wing, 0.25));
+      ctx.fillStyle = wg;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.4)';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(side * 36, 25);
+      ctx.lineTo(side * 33, 12);
+      ctx.lineTo(side * 30, 24);
+      ctx.closePath();
+      ctx.fillStyle = shade(wing, -0.3);
+      ctx.fill();
+      drawGlow(side * 35, 20, 22, side < 0 ? '#ff5d5d' : '#52ffa8', 0.7 * shipAlpha);
+      ctx.beginPath();
+      ctx.arc(side * 35, 20, 2.2, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+      ctx.fillStyle = '#232c4a';
+      ctx.fillRect(side * 15 - 1.7, -13, 3.4, 15);
+      ctx.fillStyle = '#8fb8d8';
+      ctx.fillRect(side * 15 - 1.7, -13, 1.4, 15);
+    });
+    // 尾翼
+    [-1, 1].forEach(function (side) {
+      ctx.beginPath();
+      ctx.moveTo(side * 5, 12);
+      ctx.lineTo(side * 19, 25);
+      ctx.lineTo(side * 6, 23);
+      ctx.closePath();
+      ctx.fillStyle = shade(body, -0.35);
+      ctx.fill();
+    });
+    // 胴体（金属質）
+    ctx.beginPath();
+    ctx.moveTo(0, -37);
+    ctx.quadraticCurveTo(11, -16, 12, 6);
+    ctx.quadraticCurveTo(12, 17, 9, 21);
+    ctx.lineTo(-9, 21);
+    ctx.quadraticCurveTo(-12, 17, -12, 6);
+    ctx.quadraticCurveTo(-11, -16, 0, -37);
+    ctx.closePath();
+    ctx.fillStyle = metalGrad(-12, 12, body);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.45)';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    [-1, 1].forEach(function (side) { // インテーク
+      ctx.beginPath();
+      ctx.ellipse(side * 8.5, 8, 3, 7, side * 0.15, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(6,16,34,.75)';
+      ctx.fill();
+    });
+    ctx.strokeStyle = 'rgba(8,20,40,.35)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.moveTo(-11, -2); ctx.quadraticCurveTo(0, 2, 11, -2); ctx.stroke();
+    // キャノピー
+    ctx.beginPath();
+    ctx.ellipse(0, -15, 5.6, 12, 0, 0, Math.PI * 2);
+    ctx.fillStyle = glassGrad(0, -15, 12);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(-1.9, -20, 1.5, 4.6, -0.3, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,.92)';
+    ctx.fill();
+    drawGlow(0, -36, 20, '#bffbff', 0.8 * shipAlpha); // 機首先端ライト
+    ctx.restore();
+    // シールド（残り2回以上なら二重の輪で表示）
+    if (shieldCount > 0) {
+      drawGlow(0, -2, 118, '#39e6ff', 0.16);
+      ctx.beginPath();
+      ctx.arc(0, -2, 47 + Math.sin(time * 4) * 2, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(87,225,255,.85)';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(57,230,255,.07)';
+      ctx.fill();
+      if (shieldCount >= 2) {
+        ctx.beginPath();
+        ctx.arc(0, -2, 56 + Math.sin(time * 4 + 1) * 2, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(87,225,255,.4)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    }
+    // 当たり判定コア（判定中心と一致）
+    drawGlow(0, -6, 30, '#ff5d8f', 0.55 * shipAlpha);
+    ctx.globalAlpha = shipAlpha;
+    ctx.beginPath();
+    ctx.arc(0, -6, 6 + Math.sin(time * 6) * 0.8, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#ff5d8f';
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    // 発射不能ゲージ
+    if (player.jam > 0) {
+      roundRect(-26, 38, 52, 8, 4);
+      ctx.fillStyle = 'rgba(255,255,255,.18)';
+      ctx.fill();
+      roundRect(-26, 38, 52 * clamp(1 - player.jam / (player.jamMax || 1), 0, 1), 8, 4);
+      ctx.fillStyle = '#ff5d5d';
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function draw() {
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    drawBackground();
+
+    ctx.save();
+    var shakeX = shake > 0 ? (Math.random() - 0.5) * shake : 0;
+    var shakeY = shake > 0 ? (Math.random() - 0.5) * shake : 0;
+    ctx.translate(view.ox + shakeX, view.oy + shakeY);
+    ctx.scale(view.scale, view.scale);
+    drawField();
+
+    drawBoss();
+    enemies.forEach(function (e) { if (e.alive && e.revealed) drawEnemy(e); });
+    drawBossHP();
+    enemies.forEach(function (e) { if (e.alive && e.revealed) drawEnemyBadge(e); });
+
+    // 自機の弾（光るトレーサー。先端位置は従来どおり）
+    bullets.forEach(function (b) {
+      drawGlow(b.x, b.y - 8, 40, '#39e6ff', 0.75);
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(57,230,255,.4)';
+      ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.moveTo(b.x, b.y + 17); ctx.lineTo(b.x, b.y - 12); ctx.stroke();
+      ctx.strokeStyle = '#7df3ff';
+      ctx.lineWidth = 3.6;
+      ctx.beginPath(); ctx.moveTo(b.x, b.y + 15); ctx.lineTo(b.x, b.y - 13); ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.7;
+      ctx.beginPath(); ctx.moveTo(b.x, b.y + 12); ctx.lineTo(b.x, b.y - 14); ctx.stroke();
+      ctx.restore();
+    });
+    // 敵の弾（発光オーブ＋軌跡。衛星の弾はオレンジ、ボス／通常敵はピンク）
+    enemyBullets.forEach(function (b) {
+      var col = b.satellite ? '#ffb84d' : '#ff5d8f';
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = rgba(col, 0.35);
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(b.x - b.vx * 0.045, b.y - b.vy * 0.045);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.restore();
+      drawGlow(b.x, b.y, 42, col, 0.8);
+      var r = 7 + Math.sin(time * 11 + b.x * 0.1) * 0.7;
+      var og = ctx.createRadialGradient(b.x - 2, b.y - 2.5, 1, b.x, b.y, r);
+      og.addColorStop(0, '#ffffff');
+      og.addColorStop(0.45, shade(col, 0.35));
+      og.addColorStop(1, shade(col, -0.35));
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = og;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.75)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    });
+
+    if (state !== 'home' && state !== 'intro' && state !== 'result') drawPlayer();
+
+    // パーティクル（火花・破片・閃光・衝撃波・排気）
+    particles.forEach(function (p) {
+      var ratio = clamp(p.life / p.maxLife, 0, 1);
+      if (p.type === 'glow' || p.type === 'flash' || p.type === 'trail') {
+        drawGlow(p.x, p.y, p.r * (p.type === 'trail' ? 4.5 : 7), p.color,
+          (p.type === 'trail' ? 0.4 : 0.75) * ratio);
+      } else if (p.type === 'ring') {
+        ctx.save();
+        ctx.globalAlpha = 0.65 * ratio;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 1 + 3.5 * ratio;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      } else if (p.type === 'spark') {
+        ctx.save();
+        ctx.globalAlpha = ratio;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = Math.max(1, p.r * 0.65);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p.x - p.vx * 0.035, p.y - p.vy * 0.035);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+        ctx.restore();
+      } else if (p.type === 'debris') {
+        ctx.save();
+        ctx.globalAlpha = ratio;
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot || 0);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.r, -p.r * 0.32, p.r * 2, p.r * 0.64);
+        ctx.restore();
+      } else {
+        ctx.globalAlpha = ratio;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fillStyle = p.color;
+        ctx.fill();
+      }
+    });
+    ctx.globalAlpha = 1;
+    // フローター
+    floaters.forEach(function (f) {
+      ctx.globalAlpha = clamp(f.life, 0, 1);
+      ctx.font = '900 27px "Hiragino Maru Gothic ProN","Yu Gothic",sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(5,8,25,.8)';
+      ctx.strokeText(f.text, f.x, f.y);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, f.x, f.y);
+    });
+    ctx.globalAlpha = 1;
+    ctx.restore();
+
+    // スロー中の色味と残り時間
+    if (slowTimer > 0 && (state === 'playing' || state === 'transition')) {
+      ctx.fillStyle = 'rgba(57, 180, 255, .13)';
+      ctx.fillRect(0, 0, view.w, view.h);
+      ctx.strokeStyle = 'rgba(57, 230, 255, .75)';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(2, 2, view.w - 4, view.h - 4);
+      var label = 'SLOW　あと ' + slowTimer.toFixed(1) + ' 秒';
+      ctx.font = '900 19px "Hiragino Maru Gothic ProN","Yu Gothic",sans-serif';
+      var tw = ctx.measureText(label).width;
+      roundRect((view.w - tw) / 2 - 14, 10, tw + 28, 34, 17);
+      ctx.fillStyle = 'rgba(4, 34, 46, .82)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(57, 230, 255, .8)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#bffbff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, view.w / 2, 28);
+    }
+  }
+
+  /* ================= 入力 ================= */
+  function pauseGame() {
+    if (state !== 'playing' && state !== 'transition' && state !== 'thinking' && state !== 'upgrade') return;
+    stateBeforePause = state;
+    state = 'paused';
+    $('pauseLead').textContent = currentTheme.pauseTip;
+    pauseOverlay.hidden = false;
+    $('resumeBtn').focus({ preventScroll: true });
+  }
+  function resumeGame() {
+    if (state !== 'paused') return;
+    pauseOverlay.hidden = true;
+    state = stateBeforePause;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  }
+  var BOSS_DESC = {
+    seifu: '回転する衛星／左右に動くボスの狙撃扇弾＋衛星の単発',
+    mojishiki: '追従する衛星／左右に動くボスの狙撃扇弾＋衛星の単発',
+    mojishiki3: '8の字に交差する衛星／左右に動くボスの狙撃扇弾＋衛星の単発',
+    houteishiki: '横・斜めに広がる衛星／左右に動くボスの狙撃扇弾＋衛星の単発',
+    houteishiki34: '振り子のように弧を描く衛星／左右に動くボスの狙撃扇弾＋衛星の単発'
+  };
+  function openIntro(theme) {
+    recordHardProgressIfNeeded();
+    hardMode = false;
+    mode = 'theme';
+    currentTheme = theme;
+    state = 'intro';
+    homeOverlay.hidden = true;
+    pauseOverlay.hidden = true;
+    resultOverlay.hidden = true;
+    upgradeOverlay.hidden = true;
+    $('introTag').textContent = theme.tag;
+    $('introTitle').textContent = theme.introTitle;
+    $('studyHeadText').textContent = '勉強のポイント';
+    $('studyBody').innerHTML = theme.studyHTML;
+    $('startBtn').textContent = 'ミッション開始';
+    introOverlay.hidden = false;
+    bossActive = false;
+    enemies = []; bullets = []; enemyBullets = [];
+    qLabel.textContent = theme.tag;
+    problemText.textContent = '準備中…';
+    $('startBtn').focus({ preventScroll: true });
+  }
+  function openBossRushIntro() {
+    recordHardProgressIfNeeded();
+    hardMode = false;
+    bossRushQueue = bossRushThemes();
+    if (bossRushQueue.length === 0) { goHome(); return; }
+    mode = 'bossRush';
+    bossRushIndex = 0;
+    currentTheme = bossRushQueue[0];
+    state = 'intro';
+    homeOverlay.hidden = true;
+    pauseOverlay.hidden = true;
+    resultOverlay.hidden = true;
+    upgradeOverlay.hidden = true;
+    $('introTag').textContent = 'ボス連戦';
+    $('introTitle').textContent = TEST_MODE_UNLOCK_ALL ? '全' + bossRushQueue.length + '体のボスと連戦！' : 'クリアしたボスたちと連戦！';
+    $('studyHeadText').textContent = '総復習';
+    $('studyBody').innerHTML =
+      '<p class="lead">' + (TEST_MODE_UNLOCK_ALL
+        ? '全' + bossRushQueue.length + 'ステージのボスが、順番に現れるよ（テストモード：全ボス解放中）。'
+        : 'クリアしたテーマのボスだけが、順番に現れるよ。') + '各ボスHP3で、そのステージの問題が出る。全' +
+      bossRushQueue.length + '体を倒し切ればクリア！</p>' +
+      '<ul class="points">' + bossRushQueue.map(function (t, i) {
+        return '<li><span class="num">' + (i + 1) + '</span><span><b>「' + escapeHtml(t.title) + '」のボス</b>（HP3）<br />' +
+          escapeHtml(BOSS_DESC[t.id] || '') + '</span></li>';
+      }).join('') + '</ul>';
+    $('startBtn').textContent = 'ボス連戦開始';
+    introOverlay.hidden = false;
+    bossActive = false;
+    enemies = []; bullets = []; enemyBullets = [];
+    qLabel.textContent = 'ボス連戦';
+    problemText.textContent = '準備中…';
+    $('startBtn').focus({ preventScroll: true });
+  }
+  function goIntro() {
+    if (mode === 'bossRush') openBossRushIntro();
+    else openIntro(currentTheme);
+  }
+  function goHome() {
+    recordHardProgressIfNeeded(); // ESC中断で戻ってもハードのクリア・到達問数は残る
+    hardMode = false;
+    mode = 'theme';
+    GOAL = 15;
+    state = 'home';
+    pauseOverlay.hidden = true;
+    resultOverlay.hidden = true;
+    upgradeOverlay.hidden = true;
+    introOverlay.hidden = true;
+    bossActive = false;
+    enemies = []; bullets = []; enemyBullets = [];
+    qLabel.textContent = 'テーマ選択';
+    problemText.textContent = 'テーマを選ぼう';
+    renderHome();
+    homeOverlay.hidden = false;
+    var firstCard = $('themeList').querySelector('.theme-card:not(:disabled)');
+    if (firstCard) firstCard.focus({ preventScroll: true });
+  }
+
+  window.addEventListener('keydown', function (ev) {
+    var k = ev.key;
+    if (k === 'ArrowLeft' || k === 'a' || k === 'A') { keys.left = true; ev.preventDefault(); }
+    else if (k === 'ArrowRight' || k === 'd' || k === 'D') { keys.right = true; ev.preventDefault(); }
+    else if (k === ' ' || k === 'Spacebar') {
+      if (state === 'thinking' && !ev.repeat) {
+        // 考え中に発射キーを押したら全機表示して即スタート（この押下では発射しない）
+        ensureAudio();
+        keys.fire = true;
+        startBattle(true);
+        ev.preventDefault();
+      } else if (state === 'playing' || state === 'transition') { keys.fire = true; if (!ev.repeat) fireQueued = true; ev.preventDefault(); }
+    }
+    else if (k === 'p' || k === 'P' || k === 'Escape') {
+      if (state === 'paused') resumeGame(); else pauseGame();
+    }
+    else if (k === 'm' || k === 'M') { toggleSound(); }
+    else if ((k === 'Shift' || k === 'x' || k === 'X') && !ev.repeat) { ensureAudio(); activateSlow(); }
+    else if ((k === 'z' || k === 'Z') && !ev.repeat) { ensureAudio(); useHint(); }
+  });
+  window.addEventListener('keyup', function (ev) {
+    var k = ev.key;
+    if (k === 'ArrowLeft' || k === 'a' || k === 'A') keys.left = false;
+    else if (k === 'ArrowRight' || k === 'd' || k === 'D') keys.right = false;
+    else if (k === ' ' || k === 'Spacebar') {
+      keys.fire = false;
+      if (!fireHeld) fireSuppressUntilRelease = false;
+    }
+  });
+  window.addEventListener('blur', function () {
+    keys.left = keys.right = keys.fire = false;
+    fireHeld = false;
+    fireSuppressUntilRelease = false;
+    if (state === 'playing' || state === 'thinking') pauseGame();
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && (state === 'playing' || state === 'thinking')) pauseGame();
+  });
+
+  function pointerToLogicalX(ev) {
+    var rect = canvas.getBoundingClientRect();
+    return (ev.clientX - rect.left - view.ox) / view.scale;
+  }
+  var dragPointerId = null;
+  canvas.addEventListener('pointerdown', function (ev) {
+    ensureAudio();
+    // ボタンが消えている間の最初のタッチは再表示専用（window側で再表示）。
+    // そのタッチで自機がタッチ位置へ寄ってしまわないようドラッグは始めない
+    if (controlsFaded) return;
+    if (state !== 'playing' && state !== 'transition') return;
+    dragPointerId = ev.pointerId;
+    canvas.setPointerCapture(ev.pointerId);
+    player.targetX = clamp(pointerToLogicalX(ev), 34, W - 34);
+    ev.preventDefault();
+  });
+  canvas.addEventListener('pointermove', function (ev) {
+    if (ev.pointerId !== dragPointerId) return;
+    player.targetX = clamp(pointerToLogicalX(ev), 34, W - 34);
+  });
+  function endDrag(ev) {
+    if (ev.pointerId === dragPointerId) {
+      dragPointerId = null;
+      player.targetX = null;
+    }
+  }
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+
+  fireBtn.addEventListener('pointerdown', function (ev) {
+    ensureAudio();
+    fireHeld = true;
+    fireBtn.classList.add('firing');
+    fireBtn.setPointerCapture(ev.pointerId);
+    if (state === 'thinking') {
+      // 考え中に発射ボタンを押したら全機表示して即スタート（この押下では発射しない）
+      startBattle(true);
+    } else {
+      fireQueued = true;
+    }
+    ev.preventDefault();
+  });
+  function endFire() {
+    fireHeld = false;
+    if (!keys.fire) fireSuppressUntilRelease = false;
+    fireBtn.classList.remove('firing');
+  }
+  fireBtn.addEventListener('pointerup', endFire);
+  fireBtn.addEventListener('pointercancel', endFire);
+  fireBtn.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
+  slowBtn.addEventListener('pointerdown', function (ev) {
+    ensureAudio();
+    activateSlow();
+    ev.preventDefault();
+  });
+  slowBtn.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
+  hintBtn.addEventListener('pointerdown', function (ev) {
+    ensureAudio();
+    useHint();
+    ev.preventDefault();
+  });
+  hintBtn.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
+  canvas.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
+
+  // ボタン再表示：画面タッチ／クリックとマウス移動で表示し、約5秒で再び消える。
+  // タッチのドラッグ移動では再表示しない（移動中にボタンで自機を隠さないため）。
+  // キーボード操作では再表示しない（消えたままでも常時操作できる）
+  window.addEventListener('pointerdown', function () {
+    if (state === 'thinking' || state === 'playing' || state === 'transition') showPlayControls();
+  });
+  window.addEventListener('pointermove', function (ev) {
+    if (ev.pointerType === 'mouse' &&
+        (state === 'thinking' || state === 'playing' || state === 'transition')) showPlayControls();
+  });
+  // キーボードでボタンにフォーカスが移ったら見えるようにする
+  document.addEventListener('focusin', function (ev) {
+    if (ev.target === fireBtn || ev.target === slowBtn || ev.target === hintBtn ||
+        ev.target === $('pauseBtn') || ev.target === $('soundBtn')) showPlayControls();
+  });
+
+  $('startBtn').addEventListener('click', startGame);
+  $('restartBtn').addEventListener('click', startGame);
+  $('pauseRestartBtn').addEventListener('click', startGame);
+  $('resultHomeBtn').addEventListener('click', goHome);
+  $('pauseIntroBtn').addEventListener('click', goIntro);
+  $('pauseHomeBtn').addEventListener('click', goHome);
+  $('introBackBtn').addEventListener('click', goHome);
+  $('gradeTabs').addEventListener('click', function (ev) {
+    var tab = ev.target.closest ? ev.target.closest('.grade-tab') : null;
+    if (!tab) return;
+    selectedGrade = Number(tab.getAttribute('data-grade'));
+    renderHome();
+  });
+  $('resetBtn').addEventListener('click', function () { $('resetConfirm').hidden = false; });
+  $('resetNoBtn').addEventListener('click', function () { $('resetConfirm').hidden = true; });
+  $('resetYesBtn').addEventListener('click', function () {
+    records = { version: 1, themes: {}, bossRush: emptyRecord() };
+    saveRecords();
+    $('resetConfirm').hidden = true;
+    renderHome();
+    setRecordMsg('記録をリセットしたよ。');
+  });
+  $('resumeBtn').addEventListener('click', resumeGame);
+  $('pauseBtn').addEventListener('click', function () {
+    if (state === 'paused') resumeGame(); else pauseGame();
+  });
+
+  function toggleSound() {
+    soundOn = !soundOn;
+    var btn = $('soundBtn');
+    btn.textContent = soundOn ? '音 ON' : '音 OFF';
+    btn.setAttribute('aria-pressed', String(soundOn));
+    if (soundOn) { ensureAudio(); sfx.upgrade(); }
+  }
+  $('soundBtn').addEventListener('click', toggleSound);
+
+  /* ================= メインループ ================= */
+  var lastTs = null;
+  var lastJamShown = null;
+  var lastSlowBtnLabel = null;
+  var lastHintBtnLabel = null;
+  function frame(ts) {
+    requestAnimationFrame(frame);
+    if (lastTs === null) lastTs = ts;
+    var dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+    if (state !== 'paused') update(dt);
+    draw();
+    updateControlsFade(dt);
+    document.body.classList.toggle('hard-mode', hardMode && state !== 'home' && state !== 'intro');
+    // 考え中バナー（出現した敵の数だけ●を表示）
+    thinkingBanner.hidden = state !== 'thinking';
+    if (state === 'thinking') {
+      var dots = '';
+      for (var di = 0; di < enemies.length; di++) dots += di < revealCount ? '●' : '○';
+      var bannerText = '考え中… 発射キーでスタート　' + dots;
+      if (thinkingBanner.textContent !== bannerText) thinkingBanner.textContent = bannerText;
+    }
+    // 発射ボタンの表示（考え中はスタート、発射不能中は残り秒数つき）
+    var jammed = state === 'playing' && player.jam > 0;
+    var jamLabel = state === 'thinking' ? 'スタート'
+      : jammed ? '発射不能\nあと' + Math.ceil(player.jam) + '秒' : '発射';
+    if (jamLabel !== lastJamShown) {
+      lastJamShown = jamLabel;
+      fireBtn.classList.toggle('jammed', jammed);
+      fireBtn.classList.toggle('start-label', state === 'thinking');
+      fireBtn.textContent = jamLabel;
+    }
+    fireBtn.hidden = !(state === 'playing' || state === 'transition' || state === 'thinking');
+    // スロー／ヒントボタンとストックの状態表示
+    updateStockHUD();
+    slowBtn.hidden = !(state === 'playing' || state === 'transition');
+    hintBtn.hidden = !(state === 'playing' || state === 'transition');
+    var slowLabel2 = slowTimer > 0 ? 'スロー\nあと' + Math.ceil(slowTimer) + '秒'
+      : 'スロー\n残り' + slowStock + '回';
+    if (slowLabel2 !== lastSlowBtnLabel) {
+      lastSlowBtnLabel = slowLabel2;
+      slowBtn.textContent = slowLabel2;
+      slowBtn.classList.toggle('ready', slowTimer <= 0 && slowStock > 0);
+      slowBtn.classList.toggle('active', slowTimer > 0);
+    }
+    var hintLabel = 'ヒント\n×' + hintStock + '回';
+    if (hintLabel !== lastHintBtnLabel) {
+      lastHintBtnLabel = hintLabel;
+      hintBtn.textContent = hintLabel;
+      hintBtn.classList.toggle('ready', hintStock > 0);
+    }
+  }
+
+  // 問題生成の自動検証用フック（答え・選択肢の重複チェック）
+  window.__MS_DEBUG__ = {
+    themes: THEMES.map(function (t) { return t.id; }),
+    generate: function (themeId, correctCount) {
+      var prev = currentTheme;
+      currentTheme = themeById(themeId) || prev;
+      var q = generateQuestion(correctCount);
+      currentTheme = prev;
+      return q;
+    },
+    records: function () { return records; },
+    state: function () { return state; },
+    revealCount: function () { return revealCount; },
+    unlocked: function (themeId) { var t = themeById(themeId); return t ? isThemeUnlocked(t) : null; },
+    boss: function () {
+      return { active: bossActive, hp: bossHP, x: bossX, y: bossY,
+        correctCount: correctCount, life: life, mode: mode, goal: GOAL,
+        rushIndex: bossRushIndex, rushQueue: bossRushQueue.map(function (t) { return t.id; }),
+        thinkInterval: currentTheme.thinkInterval, revealTimes: revealTimes.slice(),
+        thinkingAutoStart: thinkingAutoStart, enemySpeed: enemySpeed(),
+        bossDrop: bossDrop, testModeUnlockAll: TEST_MODE_UNLOCK_ALL,
+        hardMode: hardMode, bossClearLife: bossClearLife, clearAccuracy: clearAccuracy,
+        clearRecorded: clearRecorded, hardSpeedMul: hardSpeedMul(), score: score,
+        satelliteShootTimer: satelliteShootTimer, satelliteShootSlot: satelliteShootSlot,
+        enemyBulletCount: enemyBullets.length,
+        reliefCancelled: reliefCancelledThisQ, lifeSpeedFactor: lifeSpeedFactor() };
+    },
+    cleared: function () { return clearedThemes().map(function (t) { return t.id; }); },
+    rushThemes: function () { return bossRushThemes().map(function (t) { return t.id; }); },
+    satellites: function () {
+      return enemies.map(function (e) {
+        return { x: e.x, y: e.y, value: e.value, alive: e.alive, wrong: e.wrong, slot: e.bossSlot,
+          revealed: e.revealed, pattern: e.pattern, vx: e.vx };
+      });
+    },
+    controls: function () {
+      return { faded: controlsFaded, timer: controlsTimer, state: state,
+        guideFaded: guideFaded, guideTimer: guideTimer,
+        guideClass: document.body.classList.contains('guide-faded'),
+        playUi: document.body.classList.contains('play-ui') };
+    }
+  };
+
+  /* ================= 初期化 ================= */
+  resetGame();
+  renderHome();
+  resize();
+  // レイアウト確定後にもう一度サイズを合わせる
+  requestAnimationFrame(function () { resize(); });
+  requestAnimationFrame(frame);
+  var firstCardInit = $('themeList').querySelector('.theme-card:not(:disabled)');
+  if (firstCardInit) firstCardInit.focus({ preventScroll: true });
+})();
+</script>
+</body>
+</html>
